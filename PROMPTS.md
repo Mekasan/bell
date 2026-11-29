@@ -1,0 +1,185 @@
+# AI prompts log
+
+Every prompt used to produce this solution, in order. Maintained by me.
+
+## How AI was used
+
+- **Claude (chat)** — used under my direction. First, a file-by-file review of the downloaded scaffold for scams, worms and malware before any agent or install script ran locally. Then, refining my plan. The result is `CLAUDE.md`, the skills in `.claude/skills/` and the step specs in `.claude/specs/`.
+- **Claude Code** — spec-driven, with role-specific subagents: a test-writer (opus) writes tests from each step's acceptance criteria, an implementer (sonnet) writes code until they pass without touching them, and three read-only auditors (opus) review security, code quality and architecture. File boundaries are enforced by a hook. The agents never commit; I review and commit tests and code separately.
+
+## Planning (Claude chat)
+
+The planning conversation was in Russian. This is a short English summary, in order.
+
+1. Required a file-by-file security review of the scaffold before any agent or install script ran locally.
+2. Set the architecture and contract baseline and the frontend requirements (see Decisions below), asking Claude for stronger alternatives to choose from.
+3. Reviewed the full plan for weak points and cut the scope; the removed parts are kept as interview discussion points.
+4. After Step 00, switched to spec-driven development with role-separated agents (see "Where I corrected the AI").
+
+Outcome: `CLAUDE.md`, `.claude/skills/`, `.claude/specs/` (including `00-planning/decisions.md`) and the step prompts below.
+
+## Decisions I made
+
+- **Validated inputs and config** — request parameters and config are validated with zod instead of trusting inputs or hardcoding values.
+- **Shared zod schemas** — one set of schemas is the contract for both frontend and backend.
+- **Unified error format** — every error has one shape, and users see friendly notifications that never expose internals.
+- **Feature-based architecture** — code is grouped by feature, not by technical layer.
+- **Optimistic updates with rollback** — the UI updates at once and reverts if the server rejects the change.
+- **Accessibility** — part of done from the start; e2e tests use role- and attribute-based selectors instead of CSS classes.
+- **Spec-driven development** — spec with acceptance criteria, then tests from the spec, then code; failing tests mean fixing the code, never the tests.
+- **Role-separated agents** — a cheaper model implements, and separate agents audit security, code quality and architecture.
+- **Agent acts only through prompts** — the agent performs every action through prompts and never commits; each feature folder keeps plan, progress, decisions and debt.
+- **Deliberate scope cut** — the removed parts are kept as interview discussion points.
+
+## AI contributions I accepted
+
+- A dual ESM/CommonJS build for the shared package.
+- No rollback when the server reports the desired state already exists (409 on add, 404 on remove).
+- API details: the `{ items }` envelope, full products in the wishlist response, and 400 for an unknown type.
+- TanStack Query and React Router.
+- Enforcing the test/code boundary with a hook.
+- The Material UI MCP server.
+
+## Why the workflow is this heavy for a small task
+
+This is deliberate. The task asks to show how I work with AI, so I used my regular pipeline as is rather than a shortened version of it.
+
+## Where I corrected the AI
+
+- After Step 00 I noticed the agent was not following my usual pipeline: it executed one big plan and recorded every decision in one place, without separating my decisions from its proposals. I stopped and made the split explicit, so the decisions I made and the AI proposals I accepted are listed separately above. A brand-new repo has no conventions for the agent to infer, so everything has to be stated: what to build, how, and who may touch which files. That is why I moved to spec-driven development with acceptance criteria and role-separated agents.
+
+## Claude Code
+
+### Step 00 — Bootstrap
+
+````text
+You are in the root of a freshly extracted take-home scaffold (pnpm monorepo: NestJS backend, React + Vite + MUI v9 frontend). Bootstrap the AI development workflow and record the baseline. Do not commit or stage anything.
+
+1. If this directory is not a git repository, run `git init`.
+2. Create every file below with exactly the content between its `=== FILE: <path> ===` and `=== END FILE ===` markers (paths are relative to the repo root; create folders as needed; do not overwrite an existing scaffold file — if a path already exists, stop and report).
+3. Create the step-01 tracking files:
+   - `.claude/specs/01-foundation/progress.md` with headings `# 01-foundation — progress`, `## Baseline`, `## Done`, `## Deviations from plan`;
+   - `.claude/specs/01-foundation/decisions.md` with heading `# 01-foundation — decisions` and the line "Decisions taken during this step: context, options considered, choice, reason.";
+   - `.claude/specs/01-foundation/debt.md` with heading `# 01-foundation — debt` and the line "Items deliberately deferred, with the reason and the suggested follow-up.".
+4. Delete `apps/frontend/dist` (a prebuilt artifact shipped with the scaffold).
+5. Run `corepack enable`, `pnpm install --ignore-scripts`, `pnpm test`, `pnpm lint`, `pnpm build`. Do not fix anything. Record each command's result under `## Baseline` in `.claude/specs/01-foundation/progress.md`.
+6. Log this prompt in `PROMPTS.md`: append a section `### Step 00 — Bootstrap` containing this prompt verbatim in a ```text block, except replace everything from the first `=== FILE:` marker to the last `=== END FILE ===` marker with the single line `[file contents omitted — see the committed files: CLAUDE.md, .mcp.json, .claude/skills/*, .claude/specs/00-planning/decisions.md, .claude/specs/01-foundation/plan.md, PROMPTS.md]`.
+7. Run `pnpm exec prettier --check CLAUDE.md PROMPTS.md ".claude/**/*.md"`; if it reports issues, run it with `--write`.
+
+Then stop and report:
+- files created;
+- baseline results;
+- anything unexpected;
+- the exact commands for me to commit in two commits: first the untouched scaffold (everything except CLAUDE.md, PROMPTS.md, .mcp.json and .claude/, and without apps/frontend/dist), then the workflow files.
+
+[file contents omitted — see the committed files: CLAUDE.md, .mcp.json, .claude/skills/*, .claude/specs/00-planning/decisions.md, .claude/specs/01-foundation/plan.md, PROMPTS.md]
+````
+
+### Workflow switch — spec-driven multi-agent
+
+```text
+Switch the repo to the spec-driven multi-agent workflow. Do not commit or stage anything.
+
+1. Overwrite or create every file below with exactly the content between its `=== FILE: <path> ===` and `=== END FILE ===` markers (paths relative to the repo root; create folders as needed). Existing files with these paths are meant to be replaced.
+2. Make `.claude/hooks/guard-paths.sh` executable.
+3. Delete the folder `.claude/skills/audit` (replaced by the three auditor agents).
+4. Append to `.claude/specs/00-planning/decisions.md` a section:
+   "## Development workflow" with these bullets:
+   - "Spec-driven: each step starts with a spec whose acceptance criteria have ids (AC-n); tests are written from the spec first and committed; production code is written afterwards to make them pass. When a test fails, the code is fixed, not the test."
+   - "Roles are Claude Code subagents: test-writer (opus), implementer (sonnet, cheaper for the bulk of code generation), and three read-only auditors (opus) for security, code quality and architecture."
+   - "File boundaries are enforced by a PreToolUse hook (.claude/hooks/guard-paths.sh): the implementer cannot edit tests and the test-writer cannot edit production code. The quality auditor also checks git diff on test files as a backstop."
+   - "Tests and implementation are committed separately, so the history shows the spec → tests → code order."
+5. Verify the hook: pipe sample PreToolUse JSON into `.claude/hooks/guard-paths.sh` with `CLAUDE_PROJECT_DIR` set to the repo root and confirm: mode `code` denies `apps/backend/src/app.service.spec.ts` and allows `apps/backend/src/app.service.ts`; mode `tests` denies `apps/backend/src/app.service.ts` and allows `packages/shared/src/catalog.test.ts`; both allow `.claude/specs/01-foundation/progress.md`.
+6. Confirm Claude Code lists the five agents (`test-writer`, `implementer`, `security-auditor`, `quality-auditor`, `architecture-auditor`) with the models from their frontmatter.
+7. Log this prompt: append to PROMPTS.md a section `### Workflow switch — spec-driven multi-agent` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside), except replace everything from the first `=== FILE:` marker to the last `=== END FILE ===` marker with the single line `[file contents omitted — see the committed files: CLAUDE.md, .claude/agents/*, .claude/hooks/guard-paths.sh, .claude/specs/01-foundation/plan.md]`. Also replace the second bullet of the "How AI was used" section in PROMPTS.md with: "- **Claude Code** — spec-driven, with role-specific subagents: a test-writer (opus) writes tests from each step's acceptance criteria, an implementer (sonnet) writes code until they pass without touching them, and three read-only auditors (opus) review security, code quality and architecture. File boundaries are enforced by a hook. The agents never commit; the author reviews and commits tests and code separately."
+8. Run `pnpm exec prettier --check CLAUDE.md PROMPTS.md ".claude/**/*.md"`; fix with `--write` if needed.
+
+Then stop and report: files created/changed/deleted, hook verification results, agents listed, anything unexpected, and the exact git commands for me to commit this change (explicit paths — there is no .gitignore yet, so never `git add -A` or `git add .`).
+
+[file contents omitted — see the committed files: CLAUDE.md, .claude/agents/*, .claude/hooks/guard-paths.sh, .claude/specs/01-foundation/plan.md]
+```
+
+### PROMPTS.md authorship revision
+
+```text
+Rewrite the authorship sections of PROMPTS.md yourself. Do not change any other file and do not commit.
+
+Goal: the reader must see that the author set the requirements and made the decisions, and that AI was a tool he directed. The current "How AI was used" and "Planning (Claude chat)" sections wrongly read as if the author asked for advice and the AI decided. Rewrite everything from `## How AI was used` up to (not including) `## Claude Code`; keep every entry under `## Claude Code` unchanged.
+
+Facts to use (do not invent others):
+- Claude (chat) was used under the author's direction: first a file-by-file review of the downloaded scaffold for scams, worms and malware before any agent or install script ran locally; then refining the author's plan. When the author asked "what would a senior engineer do", it was a technique to get stronger proposals to choose from, not a request for decisions.
+- Decisions made by the author: security review before running anything; zod validation of request parameters and config instead of trusting inputs or hardcoding values; zod schemas shared between frontend and backend; a unified error format with user-friendly notifications that never expose internals; feature-based architecture; optimistic updates with rollback; attribute- and role-based selectors for e2e instead of CSS classes; accessibility from the start; reusable components (one product card, shared buttons, the wishlist heart); a Claude Code setup with skills for the latest Material UI version and research on Material UI v9 and Emotion best practices; spec-driven development (spec with acceptance criteria → tests from the spec → code; failing tests mean fixing the code, never the tests); role-separated agents (a cheaper model implements, separate agents audit security, code quality and architecture); the agent performs every action through prompts and never commits, and each feature folder keeps plan, progress, decisions and debt; a deliberate scope cut, with the removed parts kept as interview discussion points.
+- AI contributions the author accepted: a dual ESM/CommonJS build for the shared package; no rollback when the server reports the desired state already exists (409 on add, 404 on remove); API details (`{ items }` envelope, full products in the wishlist response, 400 for an unknown type); TanStack Query and React Router; enforcing the test/code boundary with a hook; the Material UI MCP server.
+- Current Claude Code setup: test-writer (opus), implementer (sonnet), three read-only auditors (opus); file boundaries enforced by a hook; the author reviews and commits tests and code separately.
+
+Required structure, in this order:
+1. `## How AI was used` — two bullets: Claude (chat) and Claude Code.
+2. `## Planning (Claude chat)` — a short numbered summary of what the author asked for and decided, written with the author as the actor ("Required…", "Decided…", "Defined…"), noting the conversation was in Russian.
+3. `## Decisions made by the author` — one bullet per decision, bold name plus one sentence.
+4. `## AI contributions accepted by the author` — one bullet each.
+5. `## Why the workflow is this heavy for a small task` and `## Why the workflow changed after Step 00` — copy the two paragraphs between the markers below word for word, first person, unchanged.
+
+Style: plain, factual English, short sentences, no marketing words, no praise of the author.
+
+=== AUTHOR TEXT ===
+## Why the workflow is this heavy for a small task
+
+This is deliberate. The task asks to show how I work with AI, so I used my regular pipeline as is rather than a shortened version of it.
+
+## Why the workflow changed after Step 00
+
+While discussing the bootstrap result I realised that in a brand-new repo the agent has no existing conventions to infer. Everything has to be stated explicitly: what to build, how, and who may touch which files. That led to specs with acceptance criteria and role-separated agents.
+=== END AUTHOR TEXT ===
+
+Then:
+- Log this prompt: append to PROMPTS.md a section `### PROMPTS.md authorship revision` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+- Run `pnpm exec prettier --check PROMPTS.md`; fix with `--write` if needed.
+- Stop and show me the full rewritten sections so I can review them before committing, plus the exact git command to commit PROMPTS.md.
+```
+
+### PROMPTS.md cleanup
+
+```text
+Revise PROMPTS.md only. Do not touch any other file. Do not commit or stage anything.
+
+1. In "## How AI was used", first bullet: delete the sentence starting "When the author asked" and ending "not a request for decisions."
+2. Replace the numbered list in "## Planning (Claude chat)" with:
+   1. Required a file-by-file security review of the scaffold before any agent or install script ran locally.
+   2. Set the architecture and contract baseline and the frontend requirements (see Decisions below), asking Claude for stronger alternatives to choose from.
+   3. Reviewed the full plan for weak points and cut the scope; the removed parts are kept as interview discussion points.
+   4. After Step 00, switched to spec-driven development with role-separated agents (see "Where I corrected the AI").
+3. In "## Decisions made by the author": delete the bullets "Security review first", "Reusable components" and "Material UI tooling"; merge "Accessible e2e selectors" and "Accessibility from the start" into one bullet: "**Accessibility** — part of done from the start; e2e tests use role- and attribute-based selectors instead of CSS classes."
+4. Delete the section "## Why the workflow changed after Step 00" and add in its place:
+
+## Where I corrected the AI
+
+- After Step 00 I noticed the agent was working differently from how I usually work and was writing things into decisions.md that I had not decided. I stopped it and corrected the decisions. That showed spec-driven development had never been agreed upfront: in a brand-new repo the agent has no conventions to infer, so everything has to be stated explicitly. I then switched to the spec-driven workflow with role-separated agents.
+
+5. Use first person ("I") instead of "the author" everywhere above "## Claude Code", including headings: "## Decisions I made", "## AI contributions I accepted".
+6. Append this prompt verbatim under "### PROMPTS.md cleanup" at the end of the file, in a fenced text block.
+7. Run `pnpm exec prettier --check PROMPTS.md`; fix with `--write` if needed.
+
+Then stop and report:
+- the full text from "## How AI was used" up to "## Claude Code";
+- `git status`;
+- the exact git commands, with explicit paths (no `git add -A` or `git add .`), to commit everything in this order: (1) the untouched scaffold without CLAUDE.md, PROMPTS.md, .mcp.json, .claude/ and apps/frontend/dist; (2) the workflow files: CLAUDE.md, PROMPTS.md, .mcp.json, .claude/. If something in git status doesn't fit these two commits, list it and ask me.
+```
+
+### PROMPTS.md wording fix
+
+```text
+Rewrite only the section "## Where I corrected the AI" in PROMPTS.md. Do not change any other section or file, and do not commit.
+
+New meaning, first person, plain factual English, 3–4 short sentences:
+- After Step 00 I noticed the agent was not following my usual pipeline: it executed one big plan and recorded every decision in one place, without separating my decisions from its proposals.
+- I stopped and made the split explicit: the decisions I made and the AI proposals I accepted are listed separately above.
+- A brand-new repo has no conventions for the agent to infer, so everything has to be stated: what to build, how, and who may touch which files.
+- That is why I moved to spec-driven development with acceptance criteria and role-separated agents.
+
+Do not say or imply that any recorded decision was made without my approval.
+
+Then:
+- Log this prompt: append to PROMPTS.md a section `### PROMPTS.md wording fix` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+- Run `pnpm exec prettier --check PROMPTS.md`; fix with `--write` if needed.
+- Stop and show me the rewritten section.
+```
