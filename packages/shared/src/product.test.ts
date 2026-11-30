@@ -91,6 +91,17 @@ describe('ProductSchema', () => {
     },
   );
 
+  it('AC-2: accepts the upper-case scheme image URL "HTTPS://example.com/a.jpg"', () => {
+    const product = { ...validProduct, image: 'HTTPS://example.com/a.jpg' };
+    expect(ProductSchema.parse(product)).toEqual(product);
+  });
+
+  it('AC-2: rejects the protocol-relative image URL "//example.com/a.jpg"', () => {
+    expect(
+      issuePaths({ ...validProduct, image: '//example.com/a.jpg' }),
+    ).toEqual([['image']]);
+  });
+
   it('AC-2: rejects an unknown product type', () => {
     expect(issuePaths({ ...validProduct, type: 'books' })).toEqual([['type']]);
   });

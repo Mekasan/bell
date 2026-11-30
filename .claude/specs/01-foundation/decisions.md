@@ -48,3 +48,18 @@ Decisions taken during this step: context, options considered, choice, reason.
   - Reason: canonical ids make the API predictable — one id, one URL.
 - **CI, typecheck, lint and format hygiene.** Least-privilege `permissions: contents: read` in CI; shared typecheck covers both build configs so the CJS output cannot drift; one Prettier scope (`prettier .` plus `.prettierignore`) so no tracked file escapes formatting. These follow the audit findings; no alternatives were seriously considered.
 - **`@types/node` deduplicated.** pnpm deduplicated `@types/node` from 22.19.17 to 25.5.2 when the shared package was added; no code impact.
+- **Product ids are bounded to safe integers.**
+  - Context: a digits-only check accepts `"9007199254740992"` and `"99999999999999999999"`; beyond `Number.MAX_SAFE_INTEGER` JavaScript numbers lose precision, so `"9007199254740992"` and `"9007199254740993"` both become `9007199254740992`.
+  - Options: accept any digit string; bound the parsed value to `Number.MAX_SAFE_INTEGER`; keep ids as strings.
+  - Choice: reject anything above `Number.MAX_SAFE_INTEGER` with `VALIDATION_ERROR`; the digit check is fully anchored, so `"5\n"` is rejected too.
+  - Reason: two different ids must never map to the same number; this completes the "one id, one URL" rule above.
+- **Image scheme check is case-insensitive; protocol-relative URLs are rejected.**
+  - Context: URL schemes are case-insensitive (RFC 3986), so `HTTPS://…` is a valid https URL; `//host/a.jpg` has no scheme and inherits the page's.
+  - Options: exact-case match; case-insensitive match; additionally allow protocol-relative URLs.
+  - Choice: case-insensitive `http` / `https`; protocol-relative URLs rejected.
+  - Reason: follows the URL standard without widening the allow-list; data in the contract must name its scheme explicitly.
+- **Verbatim logs are not reformatted.**
+  - Context: `prettier .` rewrites `PROMPTS.md` (fence of the `Step 01 — Audit` entry) and the merged `audit.md` files, which already fail `format:check` at HEAD.
+  - Options: reformat them; exclude them in `.prettierignore`.
+  - Choice: exclude `PROMPTS.md` and `.claude/specs/**/audit.md`.
+  - Reason: they are verbatim logs; earlier entries must not be rewritten, by hand or by a formatter.

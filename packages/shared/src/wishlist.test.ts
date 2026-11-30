@@ -37,6 +37,23 @@ describe('ProductIdParamSchema', () => {
       expect(ProductIdParamSchema.safeParse(value).success).toBe(false);
     },
   );
+
+  it.each(['9007199254740992', '99999999999999999999'])(
+    'AC-4: rejects the path parameter %j above Number.MAX_SAFE_INTEGER',
+    (value) => {
+      expect(ProductIdParamSchema.safeParse(value).success).toBe(false);
+    },
+  );
+
+  it('AC-4: coerces "9007199254740991" to Number.MAX_SAFE_INTEGER', () => {
+    expect(ProductIdParamSchema.parse('9007199254740991')).toBe(
+      Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it('AC-4: rejects the path parameter "5" followed by a newline', () => {
+    expect(ProductIdParamSchema.safeParse('5\n').success).toBe(false);
+  });
 });
 
 describe('AddToWishlistSchema', () => {

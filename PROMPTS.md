@@ -262,3 +262,20 @@ Phase: audit fixes for step 01-foundation — spec amendment and tests.
 
 Do not commit. Finish with the exact git commands for me to commit, using explicit paths. Then stop.
 ```
+
+### Step 01 — Audit fixes: spec and tests, round 2
+
+```text
+Phase: audit fixes for step 01-foundation — spec and tests, round 2.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 01 — Audit fixes: spec and tests, round 2` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Extend the `## Amendments from the audit` section of .claude/specs/01-foundation/plan.md:
+   - ProductIdParamSchema rejects values above `Number.MAX_SAFE_INTEGER`. Extend AC-4: "rejects `"9007199254740992"` and `"99999999999999999999"`; accepts `"9007199254740991"`; rejects `"5\n"`."
+   - ProductSchema `image`: the scheme check is case-insensitive and protocol-relative URLs are rejected. Extend AC-2: "accepts `HTTPS://example.com/a.jpg`; rejects `//example.com/a.jpg`."
+   - `.prettierignore` also excludes `PROMPTS.md` and `.claude/specs/**/audit.md`, because they are verbatim logs.
+   Record in decisions.md: safe-integer limit prevents two different ids mapping to the same number; verbatim logs are not reformatted.
+3. Delegate to the test-writer subagent: add tests for the new AC-2 and AC-4 cases to the existing shared test files. Confirm each new test fails against the current implementation for the right reason, or, if a case already passes (for example `"5\n"`), say so explicitly and keep it as a regression guard.
+4. Relay its report and update the AC → tests table in progress.md.
+
+Do not commit. Finish with the exact git commands for me to commit this round, using explicit paths. Then stop.
+```

@@ -75,6 +75,9 @@ These amend the tasks and acceptance criteria above. Where they conflict, this s
 - **CI permissions.** The CI job declares `permissions: contents: read`.
 - **Shared typecheck and tsconfig.** The shared `typecheck` script checks both the ESM and the CJS tsconfig; `tsconfig.esm.json` extends `tsconfig.json` instead of repeating its options; the non-standard `module` field is removed from `packages/shared/package.json`.
 - **Lint and format coverage.** `pnpm lint` also covers `packages/shared/scripts/*.mjs` and the config files. `format` / `format:check` cover the whole repo through `prettier .`, with a root `.prettierignore` for build output, the lockfile and coverage.
+- **Safe-integer product id.** `ProductIdParamSchema` rejects values above `Number.MAX_SAFE_INTEGER`. AC-4 is extended: it also rejects `"9007199254740992"` and `"99999999999999999999"`, accepts `"9007199254740991"` (parsed to the number `9007199254740991`) and rejects `"5\n"`.
+- **Image scheme, case and protocol-relative URLs.** The `ProductSchema.image` scheme check is case-insensitive, and protocol-relative URLs are rejected. AC-2 is extended: it also accepts `HTTPS://example.com/a.jpg` and rejects `//example.com/a.jpg`.
+- **Verbatim logs are not formatted.** The root `.prettierignore` also excludes `PROMPTS.md` and `.claude/specs/**/audit.md`.
 
 ## Out of scope
 
