@@ -1,16 +1,23 @@
 import { z } from 'zod';
-import { ProductSchema } from './product';
+import { ProductIdSchema, ProductSchema } from './product';
+import { ValidationMessage } from './validation-messages';
 
-export const AddToWishlistSchema = z.strictObject({
-  productId: z.number().int().positive(),
-});
+export const AddToWishlistSchema = z.strictObject(
+  { productId: ProductIdSchema },
+  {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys'
+        ? ValidationMessage.unknownField
+        : 'Must be a JSON object',
+  },
+);
 export type AddToWishlist = z.infer<typeof AddToWishlistSchema>;
 
 export const ProductIdParamSchema = z
-  .string()
-  .regex(/^[1-9]\d*$/)
+  .string({ error: ValidationMessage.productId })
+  .regex(/^[1-9]\d*$/, ValidationMessage.productId)
   .transform(Number)
-  .refine(Number.isSafeInteger);
+  .refine(Number.isSafeInteger, ValidationMessage.productId);
 export type ProductIdParam = z.infer<typeof ProductIdParamSchema>;
 
 export const WishlistResponseSchema = z.object({

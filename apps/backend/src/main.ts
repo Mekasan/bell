@@ -1,17 +1,29 @@
+import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
+import type { Env } from './config/env.schema';
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-
-  app.enableCors({
-    origin: 'http://localhost:5173',
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-    credentials: true,
+async function bootstrap(): Promise<void> {
+  // abortOnError: false lets an invalid configuration reach the catch below.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    abortOnError: false,
   });
+  configureApp(app);
 
-  app.setGlobalPrefix('api');
-  await app.listen(3000);
-  console.log('Backend running on http://localhost:3000');
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  const port = config.get('PORT', { infer: true });
+  await app.listen(port);
+  Logger.log(`Backend listening on http://localhost:${port}`, 'Bootstrap');
 }
-bootstrap();
+
+bootstrap().catch((error: unknown) => {
+  Logger.error(
+    'Backend failed to start',
+    error instanceof Error ? error.stack : String(error),
+    'Bootstrap',
+  );
+  process.exit(1);
+});

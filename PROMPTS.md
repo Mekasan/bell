@@ -325,3 +325,31 @@ Do not commit. Finish with the exact git commands for me to commit, using explic
 
 [plan omitted — see .claude/specs/02-backend/plan.md]
 ```
+
+### Step 02 — Implement
+
+```text
+Phase: implement step 02-backend.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 02 — Implement` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Record these decisions in .claude/specs/02-backend/decisions.md before delegating:
+   - An unexpected field is reported with the key name as its path (for example `extra`), not an empty path.
+   - A blank environment value (for example `PORT=`) is treated as unset, so the default applies.
+   - The implementer chooses how to detect a malformed JSON body (preferably the body-parser error in the filter, otherwise middleware in configureApp) and records the choice and reason.
+3. Delegate to the implementer subagent: implement every task in .claude/specs/02-backend/plan.md until all tests pass, without modifying any test file or test-utils. Add `@nestjs/config`. Then verify AC-15: run format:check, lint, typecheck, test and build from the repo root with no warnings; start pnpm dev and run a curl request against every endpoint, including the error cases (unknown type, invalid body, unknown product, duplicate add, delete missing, invalid id, unknown route); stop it.
+4. Relay its report: files created/changed, AC status table with how each was verified, decisions, deviations, check results, the curl examples with real responses, open questions.
+
+Do not commit. Then stop.
+```
+
+### Step 02 — Audit
+
+````text
+Phase: audit step 02-backend.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 02 — Audit` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Run the security-auditor, quality-auditor and architecture-auditor subagents in parallel on step 02-backend (.claude/specs/02-backend/plan.md). They are read-only. The tests were committed before implementation, so the implementation is the uncommitted diff (git status and git diff HEAD, including untracked files).
+3. When all three finish, write .claude/specs/02-backend/audit.md with: the date; each auditor's report verbatim under its own heading; a merged findings table with duplicates combined, sorted by severity (`Severity | Axis | File:line | Issue | Suggested fix`); and the verdict `Ready to commit: yes / no` — "no" if any blocker or major finding exists.
+
+Do not change any other file and do not commit. Then report the merged findings table and the verdict, and stop.
+````

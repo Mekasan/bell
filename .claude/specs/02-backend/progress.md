@@ -2,11 +2,35 @@
 
 ## Baseline
 
+Start of the implement phase: shared and backend tests from the tests phase were red (12 backend suites failing to load, 49 shared assertion failures); step 01 code was in place (`GET /store-name` only, hard-coded port and CORS, `console.log`).
+
 ## Done
+
+- Shared: `validation-messages.ts` (`ValidationMessage`, `requiredOr`); user-facing messages on `ProductTypeSchema`, `ProductSchema`, `ProductQuerySchema`, `AddToWishlistSchema`, `ProductIdParamSchema`; new `ProductIdSchema` shared by product and wishlist schemas.
+- Backend config: `env.schema.ts` (`EnvSchema`, `Env`, `validateEnv`, blank value = unset), `.env.example`; `@nestjs/config` added.
+- Backend common: `AppException` and factories (plus `malformedJson`, `toApiError`), `ZodValidationPipe`, `ApiExceptionFilter`.
+- `app.setup.ts` (`configureApp`: prefix, CORS from config, JSON parser with malformed-JSON error middleware, global filter, shutdown hooks); `main.ts` uses config port, `Logger`, exits with code 1 on startup failure.
+- Products: repository, service, controller, module. Wishlist: repository interface and token, in-memory repository, service, controller, module. `AppModule` wires `ConfigModule`, products and wishlist.
+- No test file or `src/test-utils/` file was touched.
 
 ## Check results (implement phase, clean state)
 
+| Command             | Result                                                                                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm format:check` | pass                                                                                                                                                 |
+| `pnpm lint`         | pass, no warnings                                                                                                                                    |
+| `pnpm typecheck`    | pass                                                                                                                                                 |
+| `pnpm test`         | pass: shared 6 files / 148 tests, backend 16 files / 130 tests, frontend 1 file / 2 tests                                                            |
+| `pnpm build`        | pass                                                                                                                                                 |
+| `pnpm dev` + curl   | backend listens on 3000; every endpoint answered as in the contract (responses in the implement report); processes stopped, ports 3000 and 5173 free |
+
+`pnpm add` repeats the known `eslint-plugin-react-hooks` peer warning (eslint 10, step 01 debt); no other warnings.
+
 ## Deviations from plan
+
+- Implement phase: the plan's rule "path is the issue path joined with dots" gives an empty path for an unexpected field. The pipe reports each unexpected key by name instead (`extra`, `filter.extra`), as decided in `decisions.md`.
+- Implement phase: a blank environment value is treated as unset (decision in `decisions.md`); the plan is silent.
+- Implement phase: malformed JSON is answered by an Express error middleware in `configureApp`, not in `ApiExceptionFilter` (reason in `decisions.md`).
 
 - Spec phase: `plan.md` was written with exactly the content from the prompt, then run through Prettier because `pnpm format:check` failed on its acceptance-criteria table. Only table padding changed (checked with a whitespace-insensitive diff). See `decisions.md`.
 

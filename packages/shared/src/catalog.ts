@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ProductSchema, ProductTypeSchema } from './product';
+import { ValidationMessage } from './validation-messages';
 
 const blankToUndefined = (value: unknown): unknown =>
   typeof value === 'string' && value.trim() === '' ? undefined : value;
@@ -9,7 +10,10 @@ export const ProductQuerySchema = z.object({
   search: z.preprocess(
     (value) =>
       blankToUndefined(typeof value === 'string' ? value.trim() : value),
-    z.string().max(100).optional(),
+    z
+      .string({ error: 'Must be a single text value' })
+      .max(100, ValidationMessage.searchTooLong)
+      .optional(),
   ),
 });
 export type ProductQuery = z.infer<typeof ProductQuerySchema>;

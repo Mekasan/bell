@@ -38,4 +38,41 @@ Details the plan leaves open, fixed by the tests phase. Each was checked against
 
 ## Implement phase
 
+Decisions given by the implement prompt, recorded before delegating.
+
+- **Path of an unexpected field.**
+  - Context: `.strict()` schemas raise one zod `unrecognized_keys` issue with an empty path and the offending names in `keys`. The plan's "join the path" rule would give `path: ''`, which tells the client nothing. The tests assert only the message for this case.
+  - Options: keep the empty path; use the root path; report the key name.
+  - Choice: report each unexpected key with its name as the path (for example `extra`, or `filter.extra` when nested).
+  - Reason: `details[].path` exists so the client can point at the offending field; an empty path cannot.
+
+- **Blank environment values.**
+  - Context: an `.env` line such as `PORT=` yields an empty string, which would fail `PORT` parsing or set an empty `CORS_ORIGIN`.
+  - Options: reject blank values; treat them as unset.
+  - Choice: a blank value is treated as unset, so the default applies.
+  - Reason: `KEY=` in a dotenv file is the common way to leave a value unset; failing start-up for it would be surprising. Invalid non-blank values still fail.
+
+- **Malformed JSON body detection.**
+  - Context: Nest's router turns body-parser `SyntaxError`s into a plain `BadRequestException` before exception filters run, so the parse failure is hard to recognise in the filter.
+  - Options: recognise the body-parser error (`type === 'entity.parse.failed'`) in the global filter; an Express error middleware in `configureApp`.
+  - Choice: left to the implementer, filter preferred; the choice and its reason are recorded below by the implementer.
+
+- **Malformed JSON body: choice.**
+  - Context: Nest's `RoutesResolver.mapExternalException` rewrites any body-parser `SyntaxError` into `new BadRequestException(err.message)` before the filter runs, so the filter sees only a 400 with the parser text and no `type`.
+  - Options: recognise the body-parser error in `ApiExceptionFilter` (only possible by matching the parser's message text, which is fragile); an Express error middleware in `configureApp`, placed right after an explicit `app.useBodyParser('json')`.
+  - Choice: the error middleware. It checks `type === 'entity.parse.failed'`, answers 400 `VALIDATION_ERROR` `Request body is not valid JSON` through `malformedJson()` and `toApiError()`, and passes every other error on with `next(error)`.
+  - Reason: the original error type is already lost when the filter runs, so the middleware is the only place that sees it reliably. The filter keeps mapping a plain `BadRequestException` to `Request validation failed`.
+
+- **Client-facing messages live in `@catalog/shared`.**
+  - Context: task 1 needs messages on the shared schemas, and the "Required" text must differ from the "invalid value" text for the same field.
+  - Options: per-schema string messages; a small helper `requiredOr(message)` that returns `Required` when the input is `undefined`.
+  - Choice: `validation-messages.ts` exports `ValidationMessage` and `requiredOr`; `ProductIdSchema` is extracted in `product.ts` and reused by `ProductSchema` and `AddToWishlistSchema`.
+  - Reason: one place for the texts, no duplicated id rule, and the "Required" / "Must be ..." split needs the input value.
+
+- **Other 4xx `HttpException`s.**
+  - Context: `ErrorCode` has no code for 401/403/405/413 and similar.
+  - Options: add error codes (a contract change outside this step); map to `VALIDATION_ERROR`.
+  - Choice: any `HttpException` below 500 keeps its status; 404 becomes `NOT_FOUND` `Route not found`; 400 and the rest become `VALIDATION_ERROR`. A 5xx `HttpException` and anything else becomes `INTERNAL_ERROR` and is logged.
+  - Reason: the plan says "closest code" and the contract's code list is fixed.
+
 ## Amendments from the audit
