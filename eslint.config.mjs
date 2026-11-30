@@ -20,9 +20,9 @@ export default tseslint.config(
     },
   },
 
-  // Node environment for shared package scripts and config files
+  // Node environment for shared package scripts and root config files (src stays environment-neutral)
   {
-    files: ['packages/shared/**/*.{mjs,ts}'],
+    files: ['packages/shared/scripts/**/*.mjs', 'packages/shared/*.{mjs,ts}'],
     languageOptions: {
       globals: globals.node,
     },
@@ -47,6 +47,14 @@ export default tseslint.config(
     files: ['apps/frontend/**/*.{ts,tsx}'],
     languageOptions: {
       globals: globals.browser,
+    },
+  },
+
+  // Node environment for frontend tool config files
+  {
+    files: ['apps/frontend/*.config.ts'],
+    languageOptions: {
+      globals: globals.node,
     },
   },
 

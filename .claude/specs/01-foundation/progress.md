@@ -145,3 +145,17 @@ Done: `ProductSchema.image` is `z.url({ protocol: /^https?$/i })`; `ProductIdPar
 Deviations: `prettier .` flagged `.claude/agents/implementer.md` and `.claude/agents/test-writer.md`; both were formatted with prettier (one-line change each). `*.tsbuildinfo` was also added to `.prettierignore`.
 
 Checks: format:check, lint, typecheck, test (92 shared, 7 backend, 2 frontend) and build all green, no warnings.
+
+## Step closed
+
+R-1 and R-2 from the re-audit are fixed (config only, no test changes); R-3 moved to step 02; R-4 and R-5 are recorded in `debt.md`; R-6 is covered by the R-1 entry in `decisions.md`. No blocker or major findings remain.
+
+| Check               | Result | Notes                                              |
+| ------------------- | ------ | -------------------------------------------------- |
+| `pnpm format:check` | pass   |                                                    |
+| `pnpm lint`         | pass   | Now includes the backend and frontend config files |
+| `pnpm typecheck`    | pass   |                                                    |
+| `pnpm test`         | pass   | 101 tests: shared 92, backend 7, frontend 2        |
+| `pnpm build`        | pass   | No warnings                                        |
+
+Step 01-foundation is closed.

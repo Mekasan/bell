@@ -9,7 +9,7 @@
     "start:prod": "node dist/main",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint \"src/**/*.ts\"",
+    "lint": "eslint \"src/**/*.ts\" \"*.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

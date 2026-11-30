@@ -9,3 +9,8 @@ Items deliberately deferred, with the reason and the suggested follow-up.
 - `apps/frontend/src/App.tsx` does not check `res.ok` and does not validate the response with `StoreNameResponseSchema` — fix in step 03.
 - `ProductQuerySchema` input type is `unknown` per field because of `z.preprocess`; type the URL query explicitly in step 03.
 - Running one app's tests alone on a clean clone needs shared built first — document in the README in step 04.
+
+### Deferred at step close (re-audit nits)
+
+- R-4: some oddly formed http(s) image URLs are accepted as typed — normalise with the URL constructor if image URLs ever come from users.
+- R-5: a rejected image scheme only says Invalid URL — add a specific message together with R-3.

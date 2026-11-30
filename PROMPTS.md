@@ -291,3 +291,21 @@ Phase: audit fixes for step 01-foundation — implementation.
 
 Do not commit. Report: files changed, check results, re-audit findings and verdict, and the exact git commands to commit. Then stop.
 ```
+
+### Step 01 — Close
+
+```text
+Phase: close step 01-foundation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 01 — Close` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Delegate to the implementer subagent (config only, no test files):
+   - R-1: lint also covers apps/backend/vitest.config.ts, apps/frontend/vite.config.ts and apps/frontend/vitest.config.ts.
+   - R-2: in eslint.config.mjs, apply Node globals only to packages/shared/scripts/** and config files, not to packages/shared/src/** (that code also runs in the browser).
+   Then run format:check, lint, typecheck, test and build from the repo root.
+3. Record in .claude/specs/01-foundation/:
+   - decisions.md: R-1 and R-2 fixed; R-3 (user-facing validation messages instead of raw zod messages in ApiError.details) moved to step 02, where the backend builds details from zod issues.
+   - debt.md: R-4 "some oddly formed http(s) image URLs are accepted as typed — normalise with the URL constructor if image URLs ever come from users"; R-5 "a rejected image scheme only says Invalid URL — add a specific message together with R-3".
+   - progress.md: step 01 closed.
+
+Do not commit. Report check results and the exact git command to commit. Then stop.
+```

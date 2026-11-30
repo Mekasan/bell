@@ -68,3 +68,13 @@ Decisions taken during this step: context, options considered, choice, reason.
 
 - Decision: `ProductIdParamSchema` uses a digit regex, `transform(Number)` and `refine(Number.isSafeInteger)` rather than `z.coerce.number()`. Reason: coercion accepts `"0x10"`, `"1e3"`, `" 5 "`; the explicit canonical regex plus safe-integer refine is the strictest and simplest.
 - Decision: root lint is `pnpm -r run lint && eslint eslint.config.mjs`; shared lint adds `scripts/*.mjs` and `*.ts`. Reason: `pnpm -r` skips the root package, so the root config needs its own call.
+
+## Step close: re-audit findings
+
+- **R-1 fixed — app config files are linted.** Backend and frontend `lint` scripts add `"*.ts"`, so `apps/backend/vitest.config.ts`, `apps/frontend/vite.config.ts` and `apps/frontend/vitest.config.ts` are linted; `apps/frontend/*.config.ts` gets Node globals (backend files already had them). This also closes R-6 (the lint decision above omitted the app config gap).
+- **R-2 fixed — shared `src` stays environment-neutral.** Node globals apply only to `packages/shared/scripts/**/*.mjs` and `packages/shared/*.{mjs,ts}`; `packages/shared/src/**` gets neither Node nor browser globals, because it also runs in the browser.
+- **R-3 moved to step 02.**
+  - Context: product id errors expose the regex or say only "Invalid input" in `ApiError.details`.
+  - Options: add custom messages in the shared schemas now; build user-facing details where the backend maps zod issues to `ApiError.details`.
+  - Choice: step 02.
+  - Reason: step 02 builds `details` from zod issues, so the wording belongs to that mapping and its tests; R-5 follows the same path.
