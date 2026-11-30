@@ -580,3 +580,15 @@ Phase: step 05 — close the mutation-testing gaps (tests only).
 
 Do not commit. Report: tests added per mutant group, old and new scores, remaining survivors, new thresholds, check results, and the exact git commands to commit. Then stop.
 ```
+
+### Step 05 — Threshold adjustment
+
+```text
+Phase: step 05 — threshold adjustment.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 05 — Threshold adjustment` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. In packages/shared/stryker.config.json set `thresholds.break` to 95. Record in .claude/specs/05-mutation/decisions.md: "A break threshold of 100 leaves no room for a future equivalent mutant; 95 keeps the guard while avoiding false failures." Update the threshold mentioned in README's "Mutation testing" section and mark step 05 closed in progress.md.
+3. Run `pnpm mutation` and format:check from the repo root.
+
+Do not commit. Report the results and the exact git command to commit. Then stop.
+```

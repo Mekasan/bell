@@ -183,10 +183,10 @@ It builds `shared`, then runs shared and backend. Reports go to `reports/mutatio
 
 | Package | Mutants | Score   | Survived | No coverage | Break threshold |
 | ------- | ------- | ------- | -------- | ----------- | --------------- |
-| shared  | 58      | 100.00% | 0        | 0           | 100             |
+| shared  | 58      | 100.00% | 0        | 0           | 95              |
 | backend | 227     | 97.80%  | 5        | 0           | 95              |
 
-The script fails if a score drops below its break threshold (the achieved score rounded down to 5). The first run scored 94.83% (shared) and 85.90% (backend) and found 30 real test gaps, for example image URL schemes that only start or end with `http`, an `HttpException` with a 5xx status, errors not from the body parser being passed on to the exception filter, and log messages that no test asserted. Tests now cover all of them. The 5 remaining backend survivors are equivalent mutants that cannot change behaviour: guards in the decompression-error check and a path separator for env variables that are always top-level. Each mutant is listed and classified in [05-mutation/progress.md](.claude/specs/05-mutation/progress.md). Mutation testing of the frontend is listed under improvements below.
+The script fails if a score drops below its break threshold of 95 for both packages, which leaves room for a future equivalent mutant without weakening the guard. The first run scored 94.83% (shared) and 85.90% (backend) and found 30 real test gaps, for example image URL schemes that only start or end with `http`, an `HttpException` with a 5xx status, errors not from the body parser being passed on to the exception filter, and log messages that no test asserted. Tests now cover all of them. The 5 remaining backend survivors are equivalent mutants that cannot change behaviour: guards in the decompression-error check and a path separator for env variables that are always top-level. Each mutant is listed and classified in [05-mutation/progress.md](.claude/specs/05-mutation/progress.md). Mutation testing of the frontend is listed under improvements below.
 
 ## What I would improve with more time
 

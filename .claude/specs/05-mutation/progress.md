@@ -1,5 +1,7 @@
 # 05-mutation — progress
 
+**Status: closed.** Final thresholds: `break: 95` for shared and backend (see "Threshold adjustment" below).
+
 ## Done
 
 - AC-1: prompt logged in `PROMPTS.md` under `### Step 05 — Mutation testing` (a triple-backtick fence; the prompt contains only single backticks).
@@ -141,6 +143,15 @@ Initial run:
 Note on `pnpm test`: the first run had two backend HTTP tests time out at 5 s (`request-body.e2e.spec.ts` 413 body, `cors-origin.e2e.spec.ts` AC-14) while the machine's load average was about 135 from unrelated processes (no Stryker or vitest process of this step was running). The immediate rerun, under similar load, passed all 451. No code in this step touches those tests or the code they cover. The same load was present during the backend mutation run; Stryker measures its timeouts against its own dry run under that load, but a timeout status is the one most sensitive to it (see `decisions.md`).
 
 `pnpm install` reports one peer warning, `eslint-plugin-react-hooks` 7.0.1 vs eslint 10, which predates this step. Stryker prints a Browserslist "caniuse-lite is 7 months old" notice from its own Babel dependency; it does not affect results.
+
+## Threshold adjustment
+
+Prompt: `### Step 05 — Threshold adjustment`. Shared `thresholds.break` lowered from 100 to 95 (reason in `decisions.md`); README updated. Step 05 closed.
+
+| Check                         | Result                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| `pnpm mutation` (incremental) | Pass, exit 0, about 33 s: shared 100.00 ≥ 95 (58/58 reused), backend 97.80 ≥ 95 (227/227 reused) |
+| `pnpm format:check`           | Pass                                                                                             |
 
 ## Deviations from plan
 

@@ -65,3 +65,10 @@ This phase adds tests for behaviour that already exists and is correct. Unlike a
 - shared 100.00 → `break: 100`; backend 97.80 → `break: 95` (rounded down to 5, as before).
 - **Risk:** shared has no margin. Any new mutant that survives, even an equivalent one, fails the script. The fix is then a test or a recorded `// Stryker disable` with a reason, not lowering `break` silently.
 - **Mutant 88** (`error === null` → `false`) is equivalent in practice (Express never calls an error handler with `null`). Its status flips between Timeout and Survived with machine load. With 4 known class (a) survivors plus 88, the backend floor is 221/227 = 97.36%, which is still above 95.
+
+## Shared `break` lowered to 95
+
+- **Context:** prompt `### Step 05 — Threshold adjustment`. Shared scored 100.00 with `break: 100` (see "Thresholds after closing the gaps").
+- **Choice:** shared `break: 95`; backend stays at 95.
+- **Reason:** A break threshold of 100 leaves no room for a future equivalent mutant; 95 keeps the guard while avoiding false failures.
+- **Supersedes** the shared value and the "no margin" risk in "Thresholds after closing the gaps". 95 is no longer "score rounded down to 5" for shared; it is a floor shared by both packages.
