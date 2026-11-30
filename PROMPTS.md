@@ -387,3 +387,22 @@ Phase: audit fixes for step 02-backend — implementation.
 
 Do not commit. Report: files changed, check results, re-audit findings and verdict, and the exact git commands to commit. Then stop.
 ```
+
+### Step 02 — Re-audit: tests
+
+```text
+Phase: reopen tests for step 02-backend (re-audit findings).
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 02 — Re-audit: tests` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Add to the "Amendments from the audit" section of .claude/specs/02-backend/plan.md:
+   - AC-21: The API accepts JSON bodies only. Nest's default body parsers are disabled; only the JSON parser configured in configureApp runs. An oversized or bad-charset `application/x-www-form-urlencoded` body never produces a 500: it gets a 4xx response in the ApiError shape.
+   Record the reason in decisions.md: the API contract is JSON-only, and every enabled parser must go through the body-error handling.
+3. Delegate to the test-writer subagent:
+   - Fix the gzip test in apps/backend/src/common/request-body.e2e.spec.ts so the raw gzip bytes are actually sent (for example `.serialize((body) => body)`), as diagnosed in the re-audit.
+   - Set `bodyParser: false` in src/test-utils/create-test-app.ts so tests build the app the same way as main.ts.
+   - Add AC-21 tests: an oversized form body and a form body with an unsupported charset both get a 4xx in the ApiError shape, never a 500.
+   Confirm the gzip test now passes against the current code, and each AC-21 test fails for the right reason.
+4. Relay its report.
+
+Do not commit. Finish with the exact git commands to commit, using explicit paths. Then stop.
+```

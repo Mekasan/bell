@@ -16,6 +16,16 @@ const UNSUPPORTED_ENCODING = 'Unsupported request body encoding';
 const UNREADABLE = 'Request body could not be read';
 
 /** Matches a V8 stack frame such as `at fn (file.js:1:2)` or a multi-line stack. */
+/** A form body well over body-parser's 100 kb default (AC-21). */
+const OVER_LIMIT_FORM_BODY = `productId=1&padding=${'x'.repeat(200 * 1024)}`;
+
+/** The part of a response the assertions read; fits both supertest and fetch results. */
+interface HttpResult {
+  status: number;
+  headers: Record<string, string | undefined>;
+  body: unknown;
+}
+
 const STACK_FRAME = /\n\s+at |\bat .+:\d+:\d+/;
 
 function carriesStack(arg: unknown): boolean {
@@ -41,8 +51,32 @@ describe('Request-body errors (HTTP)', () => {
     return request(app.getHttpServer());
   }
 
+  /**
+   * POSTs raw bytes with fetch. superagent JSON-serialises a Buffer sent with
+   * `Content-Type: application/json`, so it cannot put gzip bytes on the wire.
+   */
+  async function postRawBytes(
+    path: string,
+    headers: Record<string, string>,
+    bytes: Uint8Array<ArrayBuffer>,
+  ): Promise<HttpResult> {
+    if (!app) throw new Error('start() must be called first');
+    await app.listen(0, '127.0.0.1');
+    const res = await fetch(`${await app.getUrl()}${path}`, {
+      method: 'POST',
+      headers,
+      body: bytes,
+    });
+    const text = await res.text();
+    return {
+      status: res.status,
+      headers: Object.fromEntries(res.headers),
+      body: JSON.parse(text) as unknown,
+    };
+  }
+
   async function expectApiError(
-    res: request.Response,
+    res: HttpResult,
     statusCode: number,
     message: string,
   ) {
@@ -82,15 +116,20 @@ describe('Request-body errors (HTTP)', () => {
     });
 
     it('AC-16: a gzip body that inflates beyond 100 kb is a 413 VALIDATION_ERROR', async () => {
-      const http = await start();
-      const compressed = gzipSync(OVER_LIMIT_BODY);
+      await start();
+      const compressed = new Uint8Array(gzipSync(OVER_LIMIT_BODY));
       expect(compressed.length).toBeLessThan(100 * 1024);
+      // gzip magic bytes: the body on the wire really is gzip.
+      expect([compressed[0], compressed[1]]).toEqual([0x1f, 0x8b]);
 
-      const res = await http
-        .post('/api/wishlist')
-        .set('Content-Type', 'application/json')
-        .set('Content-Encoding', 'gzip')
-        .send(compressed);
+      const res = await postRawBytes(
+        '/api/wishlist',
+        {
+          'Content-Type': 'application/json',
+          'Content-Encoding': 'gzip',
+        },
+        compressed,
+      );
 
       await expectApiError(res, 413, TOO_LARGE);
     });
@@ -173,6 +212,39 @@ describe('Request-body errors (HTTP)', () => {
       await postCorruptGzip(http);
 
       expectWarnedWithoutStack();
+    });
+  });
+
+  describe('non-JSON bodies (JSON-only API)', () => {
+    function expectClientApiError(res: request.Response) {
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(res.status).toBeLessThan(500);
+      const body = ApiErrorSchema.parse(res.body);
+      expect(body.statusCode).toBe(res.status);
+      expect(Object.values(ErrorCode)).toContain(body.code);
+      expect(typeof body.message).toBe('string');
+    }
+
+    it('AC-21: an oversized urlencoded body is a 4xx ApiError, never a 500', async () => {
+      const http = await start();
+
+      const res = await http
+        .post('/api/wishlist')
+        .set('Content-Type', 'application/x-www-form-urlencoded')
+        .send(OVER_LIMIT_FORM_BODY);
+
+      expectClientApiError(res);
+    });
+
+    it('AC-21: a urlencoded body with an unsupported charset is a 4xx ApiError, never a 500', async () => {
+      const http = await start();
+
+      const res = await http
+        .post('/api/wishlist')
+        .set('Content-Type', 'application/x-www-form-urlencoded; charset=foo')
+        .send('productId=1');
+
+      expectClientApiError(res);
     });
   });
 });

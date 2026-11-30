@@ -27,6 +27,10 @@ Details the plan leaves open, fixed by the tests phase. Each was checked against
   - AC-17: `ForbiddenException`, `BadRequestException`, `HttpException(…, 405)` and `UnprocessableEntityException` thrown with `secret detail` are compared with `toEqual` and `secret detail` must not appear in the response text. `NotFoundException('secret detail')` must give exactly `{ 404, NOT_FOUND, 'Route not found' }` (regression guard for the scope note; passes today).
   - AC-18: malformed JSON and the raw bodies `null`, `"x"`, `3` are asserted by message with `toMatchObject` (as for the old AC-7 case, `details` is left open), plus no parser text (`Unexpected`, `position`, `SyntaxError`). A JSON array is not in the AC-18 list and passes body-parser's strict mode, so the AC-7 array test keeps `Request validation failed` with details.
   - AC-19 lives in `src/security-headers.e2e.spec.ts` and checks a 200 (`GET /api/store-name`), a 404 (unknown route) and a request-body error (malformed JSON). The last one means helmet must apply to responses written by the body-parser error handling too, so it must be registered before that handler. Helmet itself is not imported by tests.
+- **Re-audit (AC-21 and the gzip test).**
+  - AC-21 cases (`src/common/request-body.e2e.spec.ts` › `non-JSON bodies (JSON-only API)`): a ~200 kB `application/x-www-form-urlencoded` body, and `productId=1` sent as `application/x-www-form-urlencoded; charset=foo`, both to `POST /api/wishlist`. The assertions are status `>= 400` and `< 500`, a body that parses with `ApiErrorSchema`, `statusCode` equal to the response status, a code from `ErrorCode` and a string message. The exact status, code and message are not asserted, because AC-21 does not fix them. Today, with `bodyParser: false`, the answer is 400 `VALIDATION_ERROR` `Request validation failed` (the body is never parsed, so the pipe sees `undefined`). Logging is not asserted for AC-21.
+  - The gzip-bomb test sends its bytes with Node `fetch` after `app.listen(0, '127.0.0.1')`, not with supertest. superagent JSON-serialises a Buffer whenever the content type is JSON, and `.serialize((b) => b)` does not typecheck: superagent's `Serializer` returns `string`, and a cast would hide that. The test checks the gzip magic bytes (`1f 8b`) before sending. The shared assertion helper now takes a small structural `HttpResult` (`status`, `headers`, `body`), so supertest and fetch results both fit.
+  - The corrupt-gzip test is unchanged. It sends a string, which superagent writes as-is, so the server really gets non-gzip bytes with `Content-Encoding: gzip`. It is testing what it claims to.
 
 ## Tests phase: dependencies
 
@@ -132,3 +136,11 @@ Decisions given by the audit-fixes prompt (spec and tests phase).
 - **Stored products are frozen with `Object.freeze`** (shallow; a `Product` has only primitive fields).
 
 - **Test defect found (blocker, not changed).** `AC-16: a gzip body that inflates beyond 100 kb is a 413` sends a gzip `Buffer` with `Content-Type: application/json` through supertest. superagent JSON-serialises the Buffer (`{"type":"Buffer","data":[...]}`, 411 bytes, verified), so the server sees non-gzip bytes with `Content-Encoding: gzip` and the correct answer is 400 `Request body could not be read` (zlib "incorrect header check"). The test can only pass if corrupt gzip were answered 413, which contradicts the corrupt-gzip test and AC-16. A real gzip bomb (191 bytes on the wire, 110 kb inflated, sent with curl) correctly returns 413. The test needs to send the buffer in a way superagent does not serialise (for example `.set('Content-Type', 'application/octet-stream')` is not possible because the JSON parser would skip it; use `.serialize((b) => b)` or `http.request`).
+
+## Re-audit — tests phase
+
+- **AC-21: JSON bodies only, Nest's default body parsers disabled.**
+  - Context: the re-audit found that Nest's default urlencoded parser is registered during `init()`, after `respondToBodyError`, so an oversized or bad-charset form body gets 500 `INTERNAL_ERROR` with an ERROR-level stack.
+  - Options: `bodyParser: false` so only the JSON parser runs; or also register `useBodyParser('urlencoded')` before `respondToBodyError`.
+  - Choice: `bodyParser: false` in `main.ts` and in `src/test-utils/create-test-app.ts`; only the JSON parser configured in `configureApp` runs.
+  - Reason: the API contract is JSON-only, and every enabled parser must go through the body-error handling. A parser the API does not need is attack surface with no benefit.

@@ -184,3 +184,26 @@ Helmet headers (`curl -si $B/store-name`, and the same set on `curl -si -X POST 
 ### Checks
 
 `format:check` pass; `lint` pass; `typecheck` pass; `build` pass; `test`: shared 148/148, frontend 2/2, backend 150/151 (the defective test above). `pnpm dev` not run.
+
+## Re-audit — tests
+
+Tests phase reopened for the re-audit findings (`audit.md` › "Re-audit after fixes"). Only test files and `src/test-utils` changed. Contract details are in `decisions.md` › "Contract chosen by tests" › "Re-audit (AC-21 and the gzip test)".
+
+| AC    | Test file                                          | Test names                                                                                                                                                                                                                     |
+| ----- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AC-16 | `apps/backend/src/common/request-body.e2e.spec.ts` | `AC-16: a gzip body that inflates beyond 100 kb is a 413 VALIDATION_ERROR` (fixed: raw gzip bytes sent with `fetch`; same assertion)                                                                                           |
+| AC-21 | `apps/backend/src/common/request-body.e2e.spec.ts` | `Request-body errors (HTTP)` › `non-JSON bodies (JSON-only API)` › `AC-21: an oversized urlencoded body is a 4xx ApiError, never a 500`; `AC-21: a urlencoded body with an unsupported charset is a 4xx ApiError, never a 500` |
+
+Changes:
+
+- Gzip-bomb test: superagent JSON-serialised the gzip `Buffer` (because of `Content-Type: application/json`), so the server got non-gzip bytes. The test now sends the bytes with Node `fetch` against `app.listen(0, '127.0.0.1')` and checks the gzip magic bytes first. The assertion is unchanged (413, `VALIDATION_ERROR`, `Request body is too large`, wishlist stays empty).
+- Corrupt-gzip tests: unchanged. They send a string, which superagent writes as-is, so they test what they claim to.
+- `src/test-utils/create-test-app.ts`: `createNestApplication({ bodyParser: false, … })`, so tests build the app the way `main.ts` will (AC-21).
+
+Run results (`pnpm --filter backend test`): 18 files, 153 tests, all pass.
+
+- The gzip-bomb test passes against the current production code (413).
+- The AC-21 tests pass already. The `bodyParser: false` change in test-utils is enough: no urlencoded parser runs, the body stays unparsed and the pipe answers 400 `VALIDATION_ERROR` `Request validation failed` (details `Must be a JSON object`). To confirm the tests catch the defect, I temporarily switched test-utils back to `bodyParser: true` and reverted afterwards. Both AC-21 tests then failed with `expected 500 to be less than 500`, which is the 500 `INTERNAL_ERROR` from the audit. `main.ts` still uses the default parsers, so production stays wrong until the implement phase adds `bodyParser: false` there. No test can see `main.ts`, so that change is checked by review (or curl).
+- No other test changed behaviour under `bodyParser: false`.
+
+Checks: `pnpm format:check`, `pnpm lint` and `pnpm typecheck` pass.

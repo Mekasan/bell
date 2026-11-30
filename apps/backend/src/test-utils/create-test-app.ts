@@ -23,7 +23,9 @@ export async function createTestApp(
     controllers: options.controllers ?? [],
   }).compile();
 
+  // bodyParser: false as in main.ts: only the JSON parser from configureApp runs (AC-21).
   const app = moduleRef.createNestApplication<NestExpressApplication>({
+    bodyParser: false,
     logger: options.logger ?? false,
   });
   configureApp(app);
