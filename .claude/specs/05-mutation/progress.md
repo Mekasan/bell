@@ -16,6 +16,8 @@
 
 ## Results
 
+Initial run (before the gaps were closed; see "Closing the gaps" below for the current scores):
+
 | Package | Mutants | Killed | Timeout | Survived | No coverage | Score  | Score (covered) | `break` | Full run   |
 | ------- | ------- | ------ | ------- | -------- | ----------- | ------ | --------------- | ------- | ---------- |
 | shared  | 58      | 55     | 0       | 3        | 0           | 94.83% | 94.83%          | 90      | ~25 s      |
@@ -23,7 +25,7 @@
 
 Incremental rerun of both with nothing changed (`pnpm mutation`, including the shared build): 59 s, all 285 results reused.
 
-## Surviving and no-coverage mutants
+## Surviving and no-coverage mutants (initial run)
 
 Class **a** = equivalent (cannot be killed). Class **b** = real test gap. IDs are Stryker mutant ids from the incremental report.
 
@@ -74,7 +76,59 @@ Class **a** = equivalent (cannot be killed). Class **b** = real test gap. IDs ar
 
 **Summary:** 5 equivalent (backend 74, 75, 76, 78, 161), 30 real gaps (shared 3, backend 27). The backend gaps group into eight behaviours: 5xx/500 `HttpException` handling; non-`Error` throws; forwarding non-body-parser and non-object errors to `next()`; server-side body-parser error types; unknown-field detail paths; env problem separator; startup and invariant log/error messages; the wishlist invariant branch for a vanished product.
 
+## Closing the gaps
+
+Prompt: `### Step 05 — Close mutation gaps`. The `test-writer` added tests for every class (b) mutant above. All new tests pass against the current code, and no production code changed (see `decisions.md`).
+
+### Tests added per mutant group
+
+| Mutants (initial ids)              | Behaviour                                                                                                 | Test file                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| shared 34, 35                      | image schemes `git+https:`, `xhttp:`, `https2:`, `httpx:` rejected                                        | `packages/shared/src/product.test.ts`                      |
+| shared 46                          | non-object input → exactly `Must be a JSON object`; extra key keeps `Unknown field`                       | `packages/shared/src/wishlist.test.ts`                     |
+| backend 33, 34                     | `HttpException` 503 and exactly 500 → 500 `INTERNAL_ERROR`, logged; 4xx not logged                        | `apps/backend/src/common/api-exception.filter.e2e.spec.ts` |
+| backend 47, 51, 53                 | thrown string → 500, logged as exactly `Non-error thrown: <value>`                                        | `apps/backend/src/common/api-exception.filter.e2e.spec.ts` |
+| backend 72, 83–85, 90, 91, 105–107 | plain `Error`, typeless error object and thrown string reach the filter as 500, not 400                   | `apps/backend/src/common/request-body.e2e.spec.ts`         |
+| backend 95                         | body-parser types `stream.encoding.set`, `stream.not.readable` → 500                                      | `apps/backend/src/common/request-body.e2e.spec.ts`         |
+| backend 109                        | warn log is exactly `POST /api/wishlist: 413 Request body is too large`                                   | `apps/backend/src/common/request-body.e2e.spec.ts`         |
+| backend 118, 120, 122              | unknown field detail `path` is its key; two unknown keys → two details                                    | `apps/backend/src/common/zod-validation.pipe.spec.ts`      |
+| backend 162                        | env problems joined with `; ` (exact message)                                                             | `apps/backend/src/config/env.schema.spec.ts`               |
+| backend 182                        | exact `Duplicate product id 1`                                                                            | `apps/backend/src/products/products.repository.spec.ts`    |
+| backend 217–219, 221, 223          | `list()` skips a vanished product id, warns `Wishlist holds unknown product id 999`; no warning otherwise | `apps/backend/src/wishlist/wishlist.service.spec.ts`       |
+
+The request-body tests inject an error ahead of the body parser through a new optional `beforeSetup` hook in `apps/backend/src/test-utils/create-test-app.ts` (default behaviour unchanged), so the real middleware is exercised over HTTP without cast `Request`/`Response` mocks.
+
+### Results after closing the gaps
+
+Both packages were rerun with `stryker run --force` (see `decisions.md`: the incremental run had reused stale results), then `pnpm mutation` (incremental) confirmed the new thresholds.
+
+| Package | Mutants | Killed | Timeout | Survived | No coverage | Score            | `break`  |
+| ------- | ------- | ------ | ------- | -------- | ----------- | ---------------- | -------- |
+| shared  | 58      | 58     | 0       | 0        | 0           | 94.83% → 100.00% | 90 → 100 |
+| backend | 227     | 181    | 41      | 5        | 0           | 85.90% → 97.80%  | 85 → 95  |
+
+Full forced runs: shared 19 s, backend 2 min 51 s.
+
+### Remaining survivors
+
+All are class (a), as classified above: backend 74, 75, 76, 78 (`request-body-error.ts:50–51`, the `code` guards) and 161 (`env.schema.ts:41`, path separator).
+
+**Mutant 88** (`request-body-error.ts:57`, `error === null` → `false`) was reported as Timeout in the forced run and as Survived in the incremental run. It is equivalent in practice: Express treats `next(null)` as "no error" and never calls an error middleware with `null`, so no HTTP test can reach that branch with `null`. The Timeout is a load artefact (load average about 40), not a kill. The test that sends `next(null)` was retitled to say what it checks: the request continues to its route. No direct unit test with cast `Request`/`Response` mocks was added.
+
 ## Checks (repo root)
+
+After closing the gaps:
+
+| Check                         | Result                                                             |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `pnpm mutation` (incremental) | Pass: shared 100.00 ≥ 100, backend 97.80 ≥ 95 (all results reused) |
+| `pnpm format:check`           | Pass                                                               |
+| `pnpm lint`                   | Pass, no warnings                                                  |
+| `pnpm typecheck`              | Pass                                                               |
+| `pnpm test`                   | Pass: 480 tests (shared 159, backend 173, frontend 148)            |
+| `pnpm build`                  | Pass, no warnings                                                  |
+
+Initial run:
 
 | Check               | Result                                                                            |
 | ------------------- | --------------------------------------------------------------------------------- |

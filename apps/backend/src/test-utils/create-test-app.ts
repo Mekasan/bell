@@ -9,6 +9,8 @@ export interface CreateTestAppOptions {
   controllers?: Type<unknown>[];
   /** Logger for the app; logging is off by default to keep test output clean. */
   logger?: LoggerService | false;
+  /** Runs before `configureApp`, e.g. to mount a middleware ahead of the global setup. */
+  beforeSetup?: (app: NestExpressApplication) => void;
 }
 
 /**
@@ -28,6 +30,7 @@ export async function createTestApp(
     bodyParser: false,
     logger: options.logger ?? false,
   });
+  options.beforeSetup?.(app);
   configureApp(app);
   await app.init();
   return app;

@@ -49,3 +49,19 @@
 ## Ignored paths
 
 - `reports` and `.stryker-tmp` added to `.gitignore` and `.prettierignore` (Prettier 3 also reads `.gitignore`; listing them keeps `.prettierignore` explicit like its other entries). ESLint and vitest only look at `src/**`, so they need no change.
+
+## Closing the mutation gaps: tests that pass against current code
+
+This phase adds tests for behaviour that already exists and is correct. Unlike a normal tests phase, the new tests must pass against the current code; their purpose is to kill the class (b) mutants listed in progress.md. No production code changes.
+
+## Forced rerun after the gap tests
+
+- **Context:** the first incremental `pnpm mutation` after the new tests reused 57 of 58 shared results and still reported shared 34 and 35 as Survived. Stryker could not attribute those static mutants (`ProductSchema` is built at module load) to the new tests, so it kept the old status.
+- **Choice:** rerun both packages with `stryker run --force`. Shared 34 and 35 are then killed. The scores in `progress.md` and the README come from the forced runs.
+- **Note for later:** after adding tests for static mutants, run `pnpm exec stryker run --force` in the package; plain incremental mode can underreport.
+
+## Thresholds after closing the gaps
+
+- shared 100.00 → `break: 100`; backend 97.80 → `break: 95` (rounded down to 5, as before).
+- **Risk:** shared has no margin. Any new mutant that survives, even an equivalent one, fails the script. The fix is then a test or a recorded `// Stryker disable` with a reason, not lowering `break` silently.
+- **Mutant 88** (`error === null` → `false`) is equivalent in practice (Express never calls an error handler with `null`). Its status flips between Timeout and Survived with machine load. With 4 known class (a) survivors plus 88, the backend floor is 221/227 = 97.36%, which is still above 95.

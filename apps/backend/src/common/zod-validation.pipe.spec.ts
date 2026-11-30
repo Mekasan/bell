@@ -93,4 +93,31 @@ describe('ZodValidationPipe', () => {
       details: [{ path: 'productId', message: 'Must be a positive integer' }],
     });
   });
+
+  it('AC-7: reports an unknown body field under its own key as "Unknown field"', () => {
+    const pipe: PipeTransform = new ZodValidationPipe(AddToWishlistSchema);
+    const error = catchError(() =>
+      pipe.transform({ productId: 1, quantity: 2 }, body),
+    );
+
+    expect(error).toBeInstanceOf(AppException);
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: ErrorCode.VALIDATION_ERROR,
+      details: [{ path: 'quantity', message: 'Unknown field' }],
+    });
+  });
+
+  it('AC-7: reports two unknown body fields as two details, one per key', () => {
+    const pipe: PipeTransform = new ZodValidationPipe(AddToWishlistSchema);
+    const error = catchError(() =>
+      pipe.transform({ productId: 1, quantity: 2, note: 'gift' }, body),
+    );
+
+    expect(error).toBeInstanceOf(AppException);
+    expect(error).toHaveProperty('details', [
+      { path: 'quantity', message: 'Unknown field' },
+      { path: 'note', message: 'Unknown field' },
+    ]);
+  });
 });

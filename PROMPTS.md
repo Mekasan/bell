@@ -566,3 +566,17 @@ Phase: step 05 — mutation testing with Stryker (shared and backend).
 
 Do not commit. Report: scores per package, the survivor classification table, the run time, check results, and the exact git commands to commit. Then stop.
 ```
+
+### Step 05 — Close mutation gaps
+
+```text
+Phase: step 05 — close the mutation-testing gaps (tests only).
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 05 — Close mutation gaps` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Record in .claude/specs/05-mutation/decisions.md: "This phase adds tests for behaviour that already exists and is correct. Unlike a normal tests phase, the new tests must pass against the current code; their purpose is to kill the class (b) mutants listed in progress.md. No production code changes."
+3. Delegate to the test-writer subagent: for every class (b) mutant in .claude/specs/05-mutation/progress.md, add or tighten tests in the existing test files so the mutant is killed — image URL schemes like `git+https:` and `https2:`; the `Must be a JSON object` message; an HttpException with a 5xx status including exactly 500; throwing a non-Error value; non-body-parser, null and string errors passed on to `next()`; server-side body-parser errors staying 500; the warn log for a rejected body; detail path and one detail per unknown key; the `; ` separator between env problems; the duplicate-id error message; the wishlist branch for an id whose product no longer exists (skipped and warned). Every new test must pass against the current code. No production code, no `.skip`/`.only`.
+4. Run `pnpm mutation` from the root (incremental). Update progress.md with the new scores and remaining survivors, raise `thresholds.break` in each Stryker config to the new score rounded down to the nearest 5, and update the scores and survivor summary in README's "Mutation testing" section.
+5. Run format:check, lint, typecheck, test and build from the repo root.
+
+Do not commit. Report: tests added per mutant group, old and new scores, remaining survivors, new thresholds, check results, and the exact git commands to commit. Then stop.
+```

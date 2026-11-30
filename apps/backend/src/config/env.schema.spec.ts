@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { catchError } from '../test-utils/catch-error';
 import { validateEnv, type Env } from './env.schema';
 
 describe('validateEnv', () => {
@@ -64,5 +65,19 @@ describe('validateEnv', () => {
 
   it('AC-1: throws an error naming NODE_ENV for an unknown environment', () => {
     expect(() => validateEnv({ NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
+  });
+
+  it('AC-1: lists every invalid variable in one message, separated by "; "', () => {
+    const error = catchError(() =>
+      validateEnv({ PORT: 'abc', NODE_ENV: 'staging' }),
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toHaveProperty(
+      'message',
+      'Invalid environment configuration. ' +
+        'PORT: Must be an integer from 1 to 65535; ' +
+        'NODE_ENV: Must be one of: development, test, production',
+    );
   });
 });

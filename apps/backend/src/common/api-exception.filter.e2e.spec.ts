@@ -5,7 +5,9 @@ import {
   Get,
   HttpException,
   HttpStatus,
+  InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
   type INestApplication,
 } from '@nestjs/common';
@@ -64,6 +66,22 @@ class ThrowingController {
   @Get('not-found-secret')
   notFoundSecret(): never {
     throw new NotFoundException('secret detail');
+  }
+
+  @Get('internal-server-error-secret')
+  internalServerErrorSecret(): never {
+    throw new InternalServerErrorException('secret detail');
+  }
+
+  @Get('service-unavailable-secret')
+  serviceUnavailableSecret(): never {
+    throw new ServiceUnavailableException('secret detail');
+  }
+
+  @Get('non-error')
+  nonError(): never {
+    // Deliberately not an Error: some libraries throw plain values.
+    throw 'secret detail';
   }
 }
 
@@ -181,5 +199,74 @@ describe('ApiExceptionFilter (HTTP)', () => {
       message: 'Route not found',
     });
     expect(res.text).not.toContain('secret detail');
+  });
+
+  it.each([
+    ['InternalServerErrorException (500)', 'internal-server-error-secret'],
+    ['ServiceUnavailableException (503)', 'service-unavailable-secret'],
+  ])(
+    'AC-10: an HttpException with a 5xx status such as %s becomes a 500 INTERNAL_ERROR with the generic message',
+    async (_label, path) => {
+      const http = await start();
+
+      const res = await http.get(`/api/test-errors/${path}`);
+
+      expect(res.status).toBe(500);
+      expect(ApiErrorSchema.parse(res.body)).toEqual({
+        statusCode: 500,
+        code: ErrorCode.INTERNAL_ERROR,
+        message: GENERIC_MESSAGE,
+      });
+      expect(res.text).not.toContain('secret detail');
+    },
+  );
+
+  it.each([
+    ['InternalServerErrorException (500)', 'internal-server-error-secret'],
+    ['ServiceUnavailableException (503)', 'service-unavailable-secret'],
+  ])(
+    'AC-10: logs an HttpException with a 5xx status such as %s as an unexpected error',
+    async (_label, path) => {
+      const logger = new RecordingLogger();
+      const http = await start(logger);
+
+      await http.get(`/api/test-errors/${path}`);
+
+      expect(logger.errorText()).toContain('secret detail');
+    },
+  );
+
+  it('AC-10: does not log a 4xx HttpException as an unexpected error', async () => {
+    const logger = new RecordingLogger();
+    const http = await start(logger);
+
+    await http.get('/api/test-errors/forbidden-secret');
+
+    expect(logger.errorText()).not.toContain('secret detail');
+  });
+
+  it('AC-10: turns a thrown non-Error value into a 500 INTERNAL_ERROR with the generic message', async () => {
+    const http = await start();
+
+    const res = await http.get('/api/test-errors/non-error');
+
+    expect(res.status).toBe(500);
+    expect(ApiErrorSchema.parse(res.body)).toEqual({
+      statusCode: 500,
+      code: ErrorCode.INTERNAL_ERROR,
+      message: GENERIC_MESSAGE,
+    });
+    expect(res.text).not.toContain('secret detail');
+  });
+
+  it('AC-10: logs a thrown non-Error value as "Non-error thrown: <value>"', async () => {
+    const logger = new RecordingLogger();
+    const http = await start(logger);
+
+    await http.get('/api/test-errors/non-error');
+
+    const errors = logger.entries.filter((entry) => entry.level === 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.args[0]).toBe('Non-error thrown: secret detail');
   });
 });

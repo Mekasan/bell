@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorCode } from '@catalog/shared';
 import { AppException } from '../common/app.exception';
 import { ProductsRepository } from '../products/products.repository';
@@ -32,6 +33,48 @@ describe('WishlistService', () => {
       service.add(cleanCode.id);
       service.add(barcodeScanner.id);
       expect(service.list()).toEqual([usbHub, cleanCode, barcodeScanner]);
+    });
+
+    describe('with a stored id whose product no longer exists', () => {
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      it('AC-5: skips that id and keeps the other products in order', () => {
+        vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        service.add(usbHub.id);
+        repository.add(999);
+        service.add(cleanCode.id);
+
+        expect(service.list()).toEqual([usbHub, cleanCode]);
+      });
+
+      it('AC-5: logs a warning naming the unknown id', () => {
+        const warn = vi
+          .spyOn(Logger.prototype, 'warn')
+          .mockImplementation(() => undefined);
+        service.add(usbHub.id);
+        repository.add(999);
+
+        service.list();
+
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(
+          'Wishlist holds unknown product id 999',
+        );
+      });
+
+      it('AC-5: logs no warning when every stored id is in the catalog', () => {
+        const warn = vi
+          .spyOn(Logger.prototype, 'warn')
+          .mockImplementation(() => undefined);
+        service.add(usbHub.id);
+        service.add(cleanCode.id);
+
+        service.list();
+
+        expect(warn).not.toHaveBeenCalled();
+      });
     });
   });
 

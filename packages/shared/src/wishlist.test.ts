@@ -89,6 +89,29 @@ describe('AddToWishlistSchema', () => {
     );
   });
 
+  it.each([
+    ['a string', '{"productId":1}'],
+    ['an array', [{ productId: 1 }]],
+    ['null', null],
+    ['a number', 1],
+  ])('AC-5: reports %s as "Must be a JSON object"', (_label, input) => {
+    const result = AddToWishlistSchema.safeParse(input);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ path: [], message: 'Must be a JSON object' }),
+    ]);
+  });
+
+  it('AC-5: reports an extra key as "Unknown field"', () => {
+    const result = AddToWishlistSchema.safeParse({ productId: 1, quantity: 2 });
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        code: 'unrecognized_keys',
+        keys: ['quantity'],
+        message: 'Unknown field',
+      }),
+    ]);
+  });
+
   it.each([0, -1])('AC-5: rejects the non-positive productId %d', (id) => {
     expect(AddToWishlistSchema.safeParse({ productId: id }).success).toBe(
       false,

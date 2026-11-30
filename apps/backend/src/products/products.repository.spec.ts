@@ -45,6 +45,8 @@ describe('ProductsRepository', () => {
       ...fixtureProducts,
       { ...fixtureProducts[1], name: 'Another Hub' },
     ];
-    expect(() => new ProductsRepository(raw)).toThrow();
+    expect(() => new ProductsRepository(raw)).toThrow(
+      new Error(`Duplicate product id ${fixtureProducts[1].id}`),
+    );
   });
 });

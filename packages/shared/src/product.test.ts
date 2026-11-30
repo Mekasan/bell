@@ -96,6 +96,24 @@ describe('ProductSchema', () => {
     expect(ProductSchema.parse(product)).toEqual(product);
   });
 
+  it.each([
+    'git+https://example.com/a.jpg',
+    'xhttp://example.com/a.jpg',
+    'https2://example.com/a.jpg',
+    'httpx://example.com/a.jpg',
+  ])(
+    'AC-2: rejects the image URL "%s" whose scheme only contains http(s)',
+    (image) => {
+      const result = ProductSchema.safeParse({ ...validProduct, image });
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({
+          path: ['image'],
+          message: 'Must be an http or https URL',
+        }),
+      ]);
+    },
+  );
+
   it('AC-2: rejects the protocol-relative image URL "//example.com/a.jpg"', () => {
     expect(
       issuePaths({ ...validProduct, image: '//example.com/a.jpg' }),

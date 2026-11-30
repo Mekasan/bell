@@ -179,14 +179,14 @@ Current run (`pnpm test`): **451 tests in 42 files**, all passing — shared 150
 pnpm mutation
 ```
 
-It builds `shared`, then runs shared and backend. Reports go to `reports/mutation/index.html` in each package (gitignored). Runs are incremental, so a rerun only retests mutants affected by a change. A full run takes about 25 s for shared and 4.5 minutes for the backend (every backend mutant reruns the HTTP tests), so it is a separate opt-in script and not part of `pnpm test` or CI.
+It builds `shared`, then runs shared and backend. Reports go to `reports/mutation/index.html` in each package (gitignored). Runs are incremental, so a rerun only retests mutants affected by a change. A full run takes about 20 s for shared and 3 minutes for the backend (every backend mutant reruns the HTTP tests), so it is a separate opt-in script and not part of `pnpm test` or CI.
 
-| Package | Mutants | Score  | Survived | No coverage | Break threshold |
-| ------- | ------- | ------ | -------- | ----------- | --------------- |
-| shared  | 58      | 94.83% | 3        | 0           | 90              |
-| backend | 227     | 85.90% | 25       | 7           | 85              |
+| Package | Mutants | Score   | Survived | No coverage | Break threshold |
+| ------- | ------- | ------- | -------- | ----------- | --------------- |
+| shared  | 58      | 100.00% | 0        | 0           | 100             |
+| backend | 227     | 97.80%  | 5        | 0           | 95              |
 
-The script fails if a score drops below its break threshold (the achieved score rounded down to 5). Of the 35 surviving or uncovered mutants, 5 are equivalent (they cannot change behaviour) and 30 point at real test gaps, for example: image URL schemes that only start or end with `http`; an `HttpException` with a 5xx status; errors that are not from the body parser being passed on to the exception filter; the detail path of an unknown body field; and log messages, which no test asserts. Each one is listed and classified in [05-mutation/progress.md](.claude/specs/05-mutation/progress.md). Mutation testing of the frontend is listed under improvements below.
+The script fails if a score drops below its break threshold (the achieved score rounded down to 5). The first run scored 94.83% (shared) and 85.90% (backend) and found 30 real test gaps, for example image URL schemes that only start or end with `http`, an `HttpException` with a 5xx status, errors not from the body parser being passed on to the exception filter, and log messages that no test asserted. Tests now cover all of them. The 5 remaining backend survivors are equivalent mutants that cannot change behaviour: guards in the decompression-error check and a path separator for env variables that are always top-level. Each mutant is listed and classified in [05-mutation/progress.md](.claude/specs/05-mutation/progress.md). Mutation testing of the frontend is listed under improvements below.
 
 ## What I would improve with more time
 

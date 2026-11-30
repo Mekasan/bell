@@ -1,9 +1,18 @@
 import { gzipSync } from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
+import type { NextFunction, Request, Response } from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ApiErrorSchema, ErrorCode } from '@catalog/shared';
-import { RecordingLogger, createTestApp } from '../test-utils/create-test-app';
+import {
+  ApiErrorSchema,
+  ErrorCode,
+  StoreNameResponseSchema,
+} from '@catalog/shared';
+import {
+  RecordingLogger,
+  createTestApp,
+  type LoggedEntry,
+} from '../test-utils/create-test-app';
 
 /** body-parser's default JSON limit is 100 kb (102 400 bytes); see decisions.md. */
 const OVER_LIMIT_BODY = JSON.stringify({
@@ -14,6 +23,7 @@ const OVER_LIMIT_BODY = JSON.stringify({
 const TOO_LARGE = 'Request body is too large';
 const UNSUPPORTED_ENCODING = 'Unsupported request body encoding';
 const UNREADABLE = 'Request body could not be read';
+const INTERNAL = 'Something went wrong. Please try again.';
 
 /** Matches a V8 stack frame such as `at fn (file.js:1:2)` or a multi-line stack. */
 /** A form body well over body-parser's 100 kb default (AC-21). */
@@ -144,6 +154,19 @@ describe('Request-body errors (HTTP)', () => {
 
       expectWarnedWithoutStack();
     });
+
+    it('AC-16: the warning names the method, path, status and message of the rejected body', async () => {
+      const http = await start();
+
+      await http
+        .post('/api/wishlist')
+        .set('Content-Type', 'application/json')
+        .send(OVER_LIMIT_BODY);
+
+      const warnings = logger.entries.filter((entry) => entry.level === 'warn');
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]?.args[0]).toBe(`POST /api/wishlist: 413 ${TOO_LARGE}`);
+    });
   });
 
   describe('unsupported charset or content encoding', () => {
@@ -246,5 +269,114 @@ describe('Request-body errors (HTTP)', () => {
 
       expectClientApiError(res);
     });
+  });
+});
+
+describe('Errors that are not client body errors (HTTP)', () => {
+  let app: INestApplication | undefined;
+  let logger: RecordingLogger;
+
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+  });
+
+  /** Starts the app with a middleware ahead of the body parser that passes `injected` on as an error. */
+  async function startPassing(injected: unknown) {
+    logger = new RecordingLogger();
+    const injectError = (
+      _request: Request,
+      _response: Response,
+      next: NextFunction,
+    ): void => {
+      next(injected);
+    };
+    app = await createTestApp({
+      logger,
+      beforeSetup: (nestApp) => nestApp.use(injectError),
+    });
+    logger.entries.length = 0;
+    return request(app.getHttpServer());
+  }
+
+  function warnings(): LoggedEntry[] {
+    return logger.entries.filter((entry) => entry.level === 'warn');
+  }
+
+  async function expectInternalError(res: request.Response) {
+    expect(res.status).toBe(500);
+    expect(ApiErrorSchema.parse(res.body)).toEqual({
+      statusCode: 500,
+      code: ErrorCode.INTERNAL_ERROR,
+      message: INTERNAL,
+    });
+  }
+
+  it('AC-16: an Error that does not come from body-parser reaches the exception filter as a 500, not a 400', async () => {
+    const http = await startPassing(new Error('secret detail'));
+
+    const res = await http.get('/api/store-name');
+
+    await expectInternalError(res);
+    expect(logger.errorText()).toContain('secret detail');
+    expect(warnings()).toEqual([]);
+  });
+
+  it('AC-16: an error object without a body-parser type reaches the exception filter as a 500, not a 400', async () => {
+    const error = Object.assign(new Error('secret detail'), {
+      status: 400,
+      statusCode: 400,
+      expose: true,
+    });
+    const http = await startPassing(error);
+
+    const res = await http.get('/api/store-name');
+
+    await expectInternalError(res);
+    expect(warnings()).toEqual([]);
+  });
+
+  it.each(['stream.encoding.set', 'stream.not.readable'])(
+    'AC-16: a body-parser error of the server-side type %s is a 500 INTERNAL_ERROR, not a 400',
+    async (type) => {
+      const error = Object.assign(new Error('secret detail'), {
+        type,
+        status: 500,
+        statusCode: 500,
+        expose: false,
+      });
+      const http = await startPassing(error);
+
+      const res = await http.get('/api/store-name');
+
+      await expectInternalError(res);
+      expect(logger.errorText()).toContain('secret detail');
+      expect(warnings()).toEqual([]);
+    },
+  );
+
+  it('AC-16: a thrown string is passed on unchanged and logged as a non-Error by the filter', async () => {
+    const http = await startPassing('secret detail');
+
+    const res = await http.get('/api/store-name');
+
+    await expectInternalError(res);
+    expect(res.text).not.toContain('secret detail');
+    expect(logger.errorText()).toContain('Non-error thrown: secret detail');
+    expect(warnings()).toEqual([]);
+  });
+
+  it('AC-16: next(null) ahead of the body parser is not an error, so the request continues to its route', async () => {
+    const http = await startPassing(null);
+
+    const res = await http.get('/api/store-name');
+
+    expect(res.status).toBe(200);
+    expect(StoreNameResponseSchema.parse(res.body)).toEqual({
+      name: expect.any(String),
+    });
+    expect(logger.entries.filter((entry) => entry.level === 'error')).toEqual(
+      [],
+    );
   });
 });
