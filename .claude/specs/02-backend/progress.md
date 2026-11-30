@@ -136,7 +136,7 @@ Status: all of AC-16..AC-20 and fixes 1-9 implemented. Backend tests: 150 of 151
 - AC-17: `ApiExceptionFilter` answers any non-404 4xx `HttpException` with `VALIDATION_ERROR` / `Request could not be processed`.
 - AC-19: `helmet` added to `apps/backend` and applied first in `configureApp`.
 - AC-20: `src/test-utils` excluded in `tsconfig.build.json`.
-- Fix 1: `WishlistService.list()` warns for an unknown stored id and documents the invariant. Fix 2: `main.ts` comment corrected (Nest throws instead of exiting, the catch logs once). Fix 3: inline schema messages moved into `ValidationMessage`. Fix 5: `BOOTSTRAP_CONTEXT` constant in `main.ts` (port message already one template). Fix 6: `HttpStatus.*` in `app.exception.ts`. Fix 7: service no longer trims search. Fix 8: `Object.freeze` on stored products. Fix 9: filter returns early when `response.headersSent`.
+- Fix 1: `WishlistService.list()` warns for an unknown stored id and documents the invariant. Fix 2: `main.ts` comment corrected (superseded by re-audit fix B1 below). Fix 3: inline schema messages moved into `ValidationMessage`. Fix 5: `BOOTSTRAP_CONTEXT` constant in `main.ts` (port message already one template). Fix 6: `HttpStatus.*` in `app.exception.ts`. Fix 7: service no longer trims search. Fix 8: `Object.freeze` on stored products. Fix 9: filter returns early when `response.headersSent`.
 
 ### AC-20 verification
 
@@ -207,3 +207,48 @@ Run results (`pnpm --filter backend test`): 18 files, 153 tests, all pass.
 - No other test changed behaviour under `bodyParser: false`.
 
 Checks: `pnpm format:check`, `pnpm lint` and `pnpm typecheck` pass.
+
+## Re-audit — implement phase
+
+Production code only; no test file or `src/test-utils` changed.
+
+- AC-21: `main.ts` passes `bodyParser: false` to `NestFactory.create`.
+- `ApiExceptionFilter` logs the error first, then returns without writing when headers were already sent.
+- B1, bad-config logging: the earlier claim ("Nest throws instead of exiting, the catch logs once") was wrong. Run with `PORT=abc`, Nest's own `ExceptionHandler` logs the error with its stack and, with `abortOnError: false`, rethrows it; the catch then logged the same stack a second time. Fix: `abortOnError` is back to its default (`true`), so Nest logs once and exits with code 1. The catch in `main.ts` now only handles failures Nest does not log itself (for example `listen` errors). Verified with `PORT=abc node apps/backend/dist/main`: one error entry.
+- `env.schema.ts`: one `PORT_MESSAGE` constant.
+- `nest-cli.json`: `deleteOutDir: true`, so stale files never stay in `dist`.
+- `request-body-error.ts`: only errors whose `type` is one of the body-parser/raw-body client error types are answered; everything else goes to `next(error)`. The warn log now includes the request method and path. See `decisions.md`.
+
+Deviation: none from the spec.
+
+- `tsconfig.build.json`: `tsBuildInfoFile` now lives in `dist`. With `deleteOutDir` and the build info outside `dist`, `tsc` believed the output was up to date and emitted almost nothing (found while verifying). Both are now deleted together.
+- Corrupt gzip/deflate/brotli bodies carry no body-parser `type`, so `request-body-error.ts` also recognises decompressor error codes (`Z_*`, `ERR__ERROR_*`); AC-16 tests required this.
+
+### AC-21 verification against the real entry point
+
+After `pnpm build`, the server ran from `dist` and both requests were sent with curl. Security headers are left out below.
+
+```sh
+PORT=3099 node apps/backend/dist/main &
+# body of about 200 kB (200002 bytes): "a=" followed by 200000 × "a"
+curl -s -i -X POST localhost:3099/api/wishlist \
+  -H 'Content-Type: application/x-www-form-urlencoded' --data-binary @big.txt
+curl -s -i -X POST localhost:3099/api/wishlist \
+  -H 'Content-Type: application/x-www-form-urlencoded; charset=foo' --data 'productId=1'
+kill %1
+```
+
+Both requests got the same response:
+
+```text
+HTTP/1.1 400 Bad Request
+Content-Type: application/json; charset=utf-8
+
+{"statusCode":400,"code":"VALIDATION_ERROR","message":"Request validation failed","details":[{"path":"","message":"Must be a JSON object"}]}
+```
+
+The default urlencoded parser is off, so the form body is never parsed and validation rejects it. The server log has only the three start-up `LOG` lines plus route mapping. It has no warn or error entry and no stack (0 lines starting with `at`).
+
+## Status
+
+**Step 02 closed.** The final check (`audit.md` › "Final check") found no blocker or major findings. Its verdict is `Ready to commit: yes`. Its minor findings and nits are still open; each needs its own prompt.

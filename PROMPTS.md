@@ -406,3 +406,25 @@ Phase: reopen tests for step 02-backend (re-audit findings).
 
 Do not commit. Finish with the exact git commands to commit, using explicit paths. Then stop.
 ```
+
+### Step 02 — Re-audit: implementation
+
+```text
+Phase: re-audit fixes for step 02-backend — implementation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 02 — Re-audit: implementation` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Delegate to the implementer subagent, without modifying any test file or test-utils:
+   - AC-21: `bodyParser: false` in main.ts.
+   - Filter: when headers were already sent, log the error first, then return.
+   - main.ts: a bad config is logged exactly once, without a duplicate stack; make the comment true; correct the claim in progress.md.
+   - env.schema.ts: one constant for the repeated port message.
+   - nest-cli.json: `deleteOutDir: true` so stale files never stay in dist.
+   - request-body-error.ts: handle only body-parser errors (by their `type`), not every 4xx; include method and path in the warn log.
+   Then run format:check, lint, typecheck, test and build from the repo root with no warnings, and verify AC-20 after a plain `pnpm build`.
+3. Verify AC-21 against the real entry point: start `node apps/backend/dist/main`, send an oversized (about 200 kB) `application/x-www-form-urlencoded` body and one with `charset=foo` to `POST /api/wishlist` with curl, confirm both get a 4xx in the ApiError shape and no stack in the log, then stop the server. Record the commands and responses in progress.md.
+4. Add to .claude/specs/02-backend/debt.md: "main.ts and test-utils/create-test-app.ts set the Nest app options separately; share one exported options constant so they cannot drift. Today AC-21 on main.ts is verified by curl, not by a test."
+5. Run the quality-auditor subagent on the uncommitted diff only. Append its report to .claude/specs/02-backend/audit.md under `## Final check`, with the verdict `Ready to commit: yes / no`.
+6. Mark step 02 closed in progress.md if the verdict is yes.
+
+Do not commit. Report: files changed, check results, the curl results, the final-check findings and verdict, and the exact git commands to commit. Then stop.
+```

@@ -9,11 +9,12 @@ import type { Env } from './config/env.schema';
 const BOOTSTRAP_CONTEXT = 'Bootstrap';
 
 async function bootstrap(): Promise<void> {
-  // abortOnError: false makes Nest throw start-up errors (such as an invalid
-  // configuration) instead of calling process.exit, so the catch below logs
-  // them once.
+  // Nest logs start-up errors itself (such as an invalid configuration, with
+  // its stack) and exits with code 1, so they are not logged again here. Only
+  // JSON bodies are accepted, so Nest's default body parsers are off (AC-21);
+  // configureApp adds the JSON parser.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    abortOnError: false,
+    bodyParser: false,
   });
   configureApp(app);
 
@@ -26,6 +27,7 @@ async function bootstrap(): Promise<void> {
   );
 }
 
+// Only failures after Nest's own handling reach this catch, e.g. listen errors.
 bootstrap().catch((error: unknown) => {
   Logger.error(
     'Backend failed to start',

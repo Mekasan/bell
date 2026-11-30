@@ -8,3 +8,4 @@ Items deliberately deferred, with the reason and the suggested follow-up.
 - **Synchronous `WishlistRepository`.** `WishlistRepository` is synchronous; make it async when it moves to a database.
 - **`blankToUndefined` duplicated.** `blankToUndefined` is duplicated in shared (`catalog.ts`) and backend config (`env.schema.ts`) — acceptable, they validate different inputs.
 - **Gzip-bomb test cannot pass as written.** See `decisions.md` › "Audit fixes — implement phase" › "Test defect"; the production behaviour is verified by curl. Follow-up: fix the test body encoding in the tests phase.
+- **Nest app options set twice.** main.ts and test-utils/create-test-app.ts set the Nest app options separately; share one exported options constant so they cannot drift. Today AC-21 on main.ts is verified by curl, not by a test.

@@ -326,3 +326,31 @@ The rest of the checklist found nothing. There is no `any`, `@ts-ignore`, `as un
 
 #### Summary
 Format, lint, typecheck and build pass and AC-20 is met. `pnpm test` fails only on the gzip test, which builds its request wrongly; the production code answers a real gzip bomb with 413. Two minor findings remain: an unexpected error after headers are sent is not logged, and the config error is still logged twice under a comment that says it is logged once. Before the step can close, the gzip test needs fixing in a reopened tests phase.
+
+## Final check
+
+Scope: the uncommitted diff after the re-audit fixes (implementation). Auditor: `quality-auditor`, run read-only.
+
+### Checks
+
+- `pnpm format:check`, `lint`, `typecheck`, `test` and `build` all pass with no warnings. Tests: shared 148/148, frontend 2/2, backend 153/153 in 18 files.
+- A second incremental `nest build` with `deleteOutDir` still produces the full output, so the `tsBuildInfoFile` fix works.
+- **AC-20:** after `pnpm build`, `apps/backend/dist` contains no test-utils code (no `test-utils`, `createTestApp`, `product-fixtures` or `catch-error`).
+- **Bad config (`PORT=abc node apps/backend/dist/main`):** exits with code 1 and logs exactly one `[ExceptionHandler]` error with one stack, and no `[Bootstrap]` entry.
+- **AC-21 re-checked by curl against `dist/main`:** the request with `charset=foo` gets 400 `VALIDATION_ERROR`. A corrupt brotli body gets 400 `Request body could not be read`.
+- **Test integrity:** the diff touches no spec, test or test-utils file, and `apps/backend/src` has no `.only`, `.skip` or `.todo`.
+
+### Findings
+
+| Severity | File:line                                                         | Finding                                                                                                                                                                                                                                                                       | Suggested fix                                                                                                                                                                                       |
+| -------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| minor    | `apps/backend/src/main.ts:30`, `progress.md:217`                  | The comment and progress.md say the catch handles failures Nest does not log itself, "e.g. listen errors". That is wrong: Nest logs listen errors too. On a port already in use, `EADDRINUSE` is logged by `[NestApplication]` and then again, with the stack, by `[Bootstrap]`. Exit code is 1. | Correct the comment and progress.md: the catch covers errors Nest rethrows after `create` (listen errors, already logged by Nest in short form) and adds the stack. Or record the double log in debt.md. |
+| minor    | `debt.md:10`                                                      | The entry "Gzip-bomb test cannot pass as written" is stale. The re-audit tests phase fixed the test, and it passes.                                                                                                                                                         | Remove the entry or mark it resolved.                                                                                                                                                               |
+| minor    | `apps/backend/src/common/request-body-error.ts:42-58`, `progress.md:225` | The `Z_*` / `ERR__ERROR_*` branch matches any error with such a `code`, without checking `status === 400`. Only gzip is tested. The deflate and brotli paths are untested, and so are the negative cases (unknown `type`, or a non-zlib error with a `Z_` code). progress.md says "AC-16 tests required this" for all three formats. | Also require `status === 400` in `isDecompressionError`. Add debt.md entries for the missing tests. Change progress.md to say gzip is tested and deflate and brotli were checked by curl.             |
+| nit      | `decisions.md:125`                                                | The earlier decision "Any error with a 4xx numeric `status` is a body error" is not marked as superseded.                                                                                                                                                                     | Add "(superseded by Re-audit — implement phase)".                                                                                                                                                   |
+| nit      | `apps/backend/src/common/request-body-error.ts:24,27`             | `entity.verify.failed` and `parameters.too.many` can never be raised today, because no `verify` option is set and the urlencoded parser is off. Both are harmless and documented.                                                                                                                                       | Optional.                                                                                                                                                                                           |
+| nit      | `apps/backend/src/common/api-exception.filter.ts:19-20`           | When headers were already sent, an expected 4xx or `AppException` is dropped without a log. Unexpected errors and 5xx are still logged first.                                                                                                                                       | None required.                                                                                                                                                                                      |
+
+No blocker or major findings.
+
+Ready to commit: yes

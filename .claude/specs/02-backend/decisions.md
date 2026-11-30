@@ -144,3 +144,12 @@ Decisions given by the audit-fixes prompt (spec and tests phase).
   - Options: `bodyParser: false` so only the JSON parser runs; or also register `useBodyParser('urlencoded')` before `respondToBodyError`.
   - Choice: `bodyParser: false` in `main.ts` and in `src/test-utils/create-test-app.ts`; only the JSON parser configured in `configureApp` runs.
   - Reason: the API contract is JSON-only, and every enabled parser must go through the body-error handling. A parser the API does not need is attack surface with no benefit.
+
+## Re-audit — implement phase
+
+- **Body-error handler recognises body-parser errors by `type`, not by 4xx status.**
+  - Context: the handler answered any error with a 4xx `status`, so unrelated errors were rewritten.
+  - Options: any 4xx; an allowlist of body-parser/raw-body `type` values.
+  - Choice: allowlist `entity.parse.failed` (400 malformed JSON), `entity.too.large` (413), `charset.unsupported` and `encoding.unsupported` (415), and `entity.verify.failed`, `request.aborted`, `request.size.invalid`, `parameters.too.many` (answered as 400 unreadable body). Failed decompression carries no `type` (body-parser only sets status 400), so zlib errors (`code` starting `Z_`) and brotli errors (`ERR__ERROR_`) are also recognised and answered as 400 unreadable body. Left out: `stream.encoding.set` and `stream.not.readable`, which are 500s from server-side misuse and belong to the filter.
+  - Reason: the types come from body-parser and raw-body in `node_modules`; other errors keep the standard path and the 500 logging.
+- **Bad config logging: default `abortOnError`.** Nest logs start-up errors with their stack before rethrowing when `abortOnError: false`, so the catch duplicated it. With the default, Nest logs once and exits 1.

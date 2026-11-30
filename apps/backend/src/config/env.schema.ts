@@ -7,13 +7,15 @@ const blankToUndefined = (value: unknown): unknown =>
 const withDefault = <T extends z.ZodType>(schema: T) =>
   z.preprocess(blankToUndefined, schema);
 
+const PORT_MESSAGE = 'Must be an integer from 1 to 65535';
+
 export const EnvSchema = z.object({
   PORT: withDefault(
     z.coerce
-      .number('Must be an integer from 1 to 65535')
-      .int('Must be an integer from 1 to 65535')
-      .min(1, 'Must be an integer from 1 to 65535')
-      .max(65535, 'Must be an integer from 1 to 65535')
+      .number(PORT_MESSAGE)
+      .int(PORT_MESSAGE)
+      .min(1, PORT_MESSAGE)
+      .max(65535, PORT_MESSAGE)
       .default(3000),
   ),
   CORS_ORIGIN: withDefault(
