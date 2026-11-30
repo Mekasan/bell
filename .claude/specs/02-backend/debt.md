@@ -2,5 +2,8 @@
 
 Items deliberately deferred, with the reason and the suggested follow-up.
 
-- **Other body-parser errors.** Only `entity.parse.failed` gets the unified error shape. An oversized body (`entity.too.large`, 413) or an unsupported charset still reaches Express's default handler for non-Nest errors, which does not use `ApiError`. Follow-up: map these in the same middleware, with a body-size limit and an error code for it (the code list is fixed in the contract).
+- **Body-size limit is the parser default.** Request-body errors (oversized body 413, unsupported charset or encoding 415, undecodable body 400) are mapped to `ApiError` with `VALIDATION_ERROR` (AC-16); the limit stays at the JSON parser's default of 100 kb. Follow-up: make it configurable if a route ever needs larger bodies.
 - **Other 4xx `HttpException`s use `VALIDATION_ERROR`.** `ErrorCode` has no code for 401/403/405; they keep their status but carry `VALIDATION_ERROR`. Follow-up: extend the shared `ErrorCode` when such routes exist.
+- **`Route not found` for every `NotFoundException`.** 404 `Route not found` is used for every `NotFoundException`; domain 404s go through `AppException`, so revisit only if a resource 404 is ever raised as `NotFoundException`.
+- **Synchronous `WishlistRepository`.** `WishlistRepository` is synchronous; make it async when it moves to a database.
+- **`blankToUndefined` duplicated.** `blankToUndefined` is duplicated in shared (`catalog.ts`) and backend config (`env.schema.ts`) — acceptable, they validate different inputs.

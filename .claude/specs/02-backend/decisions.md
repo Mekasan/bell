@@ -21,6 +21,12 @@ Details the plan leaves open, fixed by the tests phase. Each was checked against
 - **CORS.** The default origin is checked on a simple GET and on a preflight. A second file (`src/config/cors-origin.e2e.spec.ts`) stubs `CORS_ORIGIN=https://shop.example.com` in `vi.hoisted`, before `AppModule` is imported. It checks that the configured origin is allowed and the default one is not, so the origin cannot be hard-coded. Any foreign origin must get no `access-control-allow-origin` header, so the `cors` option cannot be a bare string: with a string the header is always sent.
 - **`validateEnv` errors.** An invalid `PORT` must produce a message containing `PORT` and not `CORS_ORIGIN`, and the reverse. Invalid `NODE_ENV` must name `NODE_ENV`. Unrelated variables (`PATH`, `HOME`) are ignored, and the return value contains only the three keys. `PORT` bounds `1` and `65535` are accepted; `65536`, `3000.5` and `-1` are rejected.
 - **Data.** "data/products.json" in the plan is read as the existing `apps/backend/src/data/products.json`. The e2e tests compare against that file.
+- **Audit amendments (AC-16 to AC-19).** Checked against body-parser 2.2.2 with a scratch probe outside the repo.
+  - AC-16 bodies are compared with `toEqual` (`statusCode`, `code`, `message`, no `details`), `application/json`. Cases: a 110 kb JSON body and a small gzip body that inflates past 100 kb (413, body-parser `entity.too.large`); `charset=iso-8859-1` and `charset=utf-99` (415, `charset.unsupported`); `Content-Encoding: compress` and `x-unknown` (415, `encoding.unsupported`); `Content-Encoding: gzip` with plain bytes (400, status 400 with no `type`). `utf-7` and `br` are accepted by body-parser, so they are not used. The wishlist stays empty after each case.
+  - AC-16 logging: after bootstrap entries are cleared, the request must produce at least one `warn` entry, no `error` entry, and no entry whose arguments include an `Error` or a stack frame. The warn message text is not asserted.
+  - AC-17: `ForbiddenException`, `BadRequestException`, `HttpException(…, 405)` and `UnprocessableEntityException` thrown with `secret detail` are compared with `toEqual` and `secret detail` must not appear in the response text. `NotFoundException('secret detail')` must give exactly `{ 404, NOT_FOUND, 'Route not found' }` (regression guard for the scope note; passes today).
+  - AC-18: malformed JSON and the raw bodies `null`, `"x"`, `3` are asserted by message with `toMatchObject` (as for the old AC-7 case, `details` is left open), plus no parser text (`Unexpected`, `position`, `SyntaxError`). A JSON array is not in the AC-18 list and passes body-parser's strict mode, so the AC-7 array test keeps `Request validation failed` with details.
+  - AC-19 lives in `src/security-headers.e2e.spec.ts` and checks a 200 (`GET /api/store-name`), a 404 (unknown route) and a request-body error (malformed JSON). The last one means helmet must apply to responses written by the body-parser error handling too, so it must be registered before that handler. Helmet itself is not imported by tests.
 
 ## Tests phase: dependencies
 
@@ -76,3 +82,32 @@ Decisions given by the implement prompt, recorded before delegating.
   - Reason: the plan says "closest code" and the contract's code list is fixed.
 
 ## Amendments from the audit
+
+Decisions given by the audit-fixes prompt (spec and tests phase).
+
+- **Request-body errors reuse `VALIDATION_ERROR`.**
+  - Context: AC-16 adds 413, 415 and undecodable-body (400) responses; `ErrorCode` has no code for them.
+  - Options: add new error codes to `@catalog/shared`; reuse `VALIDATION_ERROR` with a specific status and message.
+  - Choice: reuse `VALIDATION_ERROR`; the HTTP status and the fixed message tell the cases apart.
+  - Reason: the shared error-code contract from step 01 stays unchanged, so the frontend mapping needs no change.
+
+- **Helmet for security headers.**
+  - Context: the audit noted missing standard security headers and the `x-powered-by: Express` banner.
+  - Options: set headers by hand; `helmet`.
+  - Choice: `helmet` as a backend runtime dependency, applied in `configureApp` (AC-19).
+  - Reason: a standard hardening step for Express apps, maintained upstream, one line to apply; added after the audit, not in the original plan.
+
+- **Size limit for AC-16.**
+  - Context: AC-16 says "over the size limit" without a value.
+  - Options: keep the body parser default (100 kb); introduce a smaller or configurable limit.
+  - Choice: keep the default 100 kb.
+  - Reason: most conservative reading; no new config surface. A wishlist body is a few bytes.
+
+- **Scope of AC-17.**
+  - Context: AC-17 says "any other 4xx `HttpException`"; AC-10 already fixes 404 `Route not found` for an unknown route, which Nest raises as `NotFoundException`.
+  - Choice: `NotFoundException` keeps 404 `NOT_FOUND` `Route not found`; every other non-`AppException` 4xx (including a plain `BadRequestException`) gets `VALIDATION_ERROR` `Request could not be processed`. This replaces the earlier `Request validation failed` for a plain `BadRequestException`; the pipe's `validationFailed` keeps `Request validation failed`.
+  - Reason: keeps AC-10 intact and leaks no exception message.
+
+- **AC-7 test reopened.**
+  - Context: AC-18 replaces the malformed-JSON message from AC-7.
+  - Choice: the tests phase is explicitly reopened by the prompt for that one assertion; no other existing test is changed.

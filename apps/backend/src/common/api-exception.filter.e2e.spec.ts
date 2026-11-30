@@ -3,7 +3,10 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpException,
+  HttpStatus,
   NotFoundException,
+  UnprocessableEntityException,
   type INestApplication,
 } from '@nestjs/common';
 import request from 'supertest';
@@ -33,6 +36,34 @@ class ThrowingController {
   @Get('forbidden')
   forbidden(): never {
     throw new ForbiddenException();
+  }
+
+  @Get('forbidden-secret')
+  forbiddenSecret(): never {
+    throw new ForbiddenException('secret detail');
+  }
+
+  @Get('bad-request-secret')
+  badRequestSecret(): never {
+    throw new BadRequestException('secret detail');
+  }
+
+  @Get('method-not-allowed-secret')
+  methodNotAllowedSecret(): never {
+    throw new HttpException('secret detail', HttpStatus.METHOD_NOT_ALLOWED);
+  }
+
+  @Get('unprocessable-secret')
+  unprocessableSecret(): never {
+    throw new UnprocessableEntityException({
+      message: 'secret detail',
+      error: 'secret detail',
+    });
+  }
+
+  @Get('not-found-secret')
+  notFoundSecret(): never {
+    throw new NotFoundException('secret detail');
   }
 }
 
@@ -113,5 +144,42 @@ describe('ApiExceptionFilter (HTTP)', () => {
 
     expect(res.status).toBe(403);
     expect(ApiErrorSchema.parse(res.body).statusCode).toBe(403);
+  });
+
+  it.each([
+    ['ForbiddenException', 'forbidden-secret', 403],
+    ['BadRequestException', 'bad-request-secret', 400],
+    ['HttpException(405)', 'method-not-allowed-secret', 405],
+    ['UnprocessableEntityException', 'unprocessable-secret', 422],
+  ])(
+    'AC-17: a %s keeps its status with VALIDATION_ERROR "Request could not be processed"',
+    async (_label, path, statusCode) => {
+      const http = await start();
+
+      const res = await http.get(`/api/test-errors/${path}`);
+
+      expect(res.status).toBe(statusCode);
+      expect(res.headers['content-type']).toMatch(/application\/json/);
+      expect(ApiErrorSchema.parse(res.body)).toEqual({
+        statusCode,
+        code: ErrorCode.VALIDATION_ERROR,
+        message: 'Request could not be processed',
+      });
+      expect(res.text).not.toContain('secret detail');
+    },
+  );
+
+  it('AC-17: a NotFoundException stays a 404 NOT_FOUND "Route not found" without its own message', async () => {
+    const http = await start();
+
+    const res = await http.get('/api/test-errors/not-found-secret');
+
+    expect(res.status).toBe(404);
+    expect(ApiErrorSchema.parse(res.body)).toEqual({
+      statusCode: 404,
+      code: ErrorCode.NOT_FOUND,
+      message: 'Route not found',
+    });
+    expect(res.text).not.toContain('secret detail');
   });
 });

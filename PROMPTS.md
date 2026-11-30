@@ -353,3 +353,24 @@ Phase: audit step 02-backend.
 
 Do not change any other file and do not commit. Then report the merged findings table and the verdict, and stop.
 ````
+
+### Step 02 — Audit fixes: spec and tests
+
+```text
+Phase: audit fixes for step 02-backend — spec amendment and tests.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 02 — Audit fixes: spec and tests` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Add to .claude/specs/02-backend/plan.md a section `## Amendments from the audit` with these acceptance criteria:
+   - AC-16: Request-body errors use the ApiError shape with code `VALIDATION_ERROR` and are logged at warn level without a stack: a body over the size limit → 413 `Request body is too large`; an unsupported charset or content encoding → 415 `Unsupported request body encoding`; a body that cannot be decoded (for example corrupt gzip) → 400 `Request body could not be read`.
+   - AC-17: Any other 4xx HttpException returns its status with code `VALIDATION_ERROR` and the fixed message `Request could not be processed`; the exception's own message never reaches the client.
+   - AC-18: A malformed JSON body, or a JSON body that is not an object (`null`, `"x"`, `3`), → 400 `VALIDATION_ERROR` with the message `Request body must be a JSON object`. This replaces the message in AC-7.
+   - AC-19: Security headers via helmet: responses include `x-content-type-options: nosniff` and do not include `x-powered-by`.
+   - AC-20: `apps/backend/dist` contains no `test-utils` code (verified by command).
+   Also list the non-behavioural fixes for the implement phase: warn log in `WishlistService.list()` for an id without a product and document the invariant; correct the `abortOnError` comment in main.ts and avoid logging a bad config twice; move all inline validation messages into `ValidationMessage`; save the curl examples and real responses in progress.md; one constant for the port message; `HttpStatus.*` instead of numeric literals; trim search only in the schema; freeze stored products; return early in the filter when headers were already sent.
+   Record in decisions.md: body errors reuse `VALIDATION_ERROR` so the shared error-code contract from step 01 stays unchanged; helmet added after the audit as a standard hardening step.
+3. Add to debt.md: "404 `Route not found` is used for every NotFoundException; domain 404s go through AppException, so revisit only if a resource 404 is ever raised as NotFoundException." and "WishlistRepository is synchronous; make it async when it moves to a database." Correct the earlier debt.md entry about body-parser errors to match AC-16. Record "blankToUndefined is duplicated in shared and backend config — acceptable, they validate different inputs."
+4. Delegate to the test-writer subagent: add tests for AC-16 to AC-19 and update the existing AC-7 test to the new message from AC-18 (this phase is explicitly reopened for that change). Confirm every new or changed test fails against the current implementation for the right reason.
+5. Relay its report.
+
+Do not commit. Finish with the exact git commands to commit, using explicit paths. Then stop.
+```

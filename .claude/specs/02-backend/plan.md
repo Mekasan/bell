@@ -63,6 +63,38 @@ Products and wishlist API exactly as the contract table in CLAUDE.md: validated 
 | AC-14 | A request with `Origin: http://localhost:5173` gets `access-control-allow-origin: http://localhost:5173`; a request with another origin gets no such header.                                                                                                                  | test        |
 | AC-15 | Definition of done from CLAUDE.md; `pnpm dev` serves every endpoint; the report includes a `curl` example and the real response for each endpoint.                                                                                                                            | command     |
 
+## Amendments from the audit
+
+These amend the tasks and acceptance criteria above. Where they conflict, this section wins.
+
+| ID    | Criterion                                                                                                                                                                                                                                                                                                                                                                    | Verified by |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| AC-16 | Request-body errors use the `ApiError` shape with code `VALIDATION_ERROR` and are logged at warn level without a stack: a body over the size limit → 413 `Request body is too large`; an unsupported charset or content encoding → 415 `Unsupported request body encoding`; a body that cannot be decoded (for example corrupt gzip) → 400 `Request body could not be read`. | test        |
+| AC-17 | Any other 4xx `HttpException` returns its status with code `VALIDATION_ERROR` and the fixed message `Request could not be processed`; the exception's own message never reaches the client.                                                                                                                                                                                  | test        |
+| AC-18 | A malformed JSON body, or a JSON body that is not an object (`null`, `"x"`, `3`), → 400 `VALIDATION_ERROR` with the message `Request body must be a JSON object`. This replaces the message in AC-7.                                                                                                                                                                         | test        |
+| AC-19 | Security headers via helmet: responses include `x-content-type-options: nosniff` and do not include `x-powered-by`.                                                                                                                                                                                                                                                          | test        |
+| AC-20 | `apps/backend/dist` contains no `test-utils` code.                                                                                                                                                                                                                                                                                                                           | command     |
+
+Scope notes (conservative readings, see `decisions.md`):
+
+- AC-16: "the size limit" is the JSON body parser's default (100 kb); no new limit is introduced.
+- AC-17: "other" means not an `AppException`, not a request-body error (AC-16, AC-18) and not a `NotFoundException`, which keeps 404 `NOT_FOUND` `Route not found` (AC-10). A plain `BadRequestException` is covered by AC-17.
+- AC-19: adds the `helmet` runtime dependency to `apps/backend` (implementer).
+
+### Non-behavioural fixes for the implement phase
+
+No new tests; checked by review and the audit.
+
+1. `WishlistService.list()` logs a warning for a stored id that has no product, and the invariant (ids are only stored after `add` found the product; products are static) is documented at that point.
+2. `main.ts`: correct the `abortOnError` comment, and log an invalid config only once.
+3. Every inline validation message in the shared schemas moves into `ValidationMessage`.
+4. `progress.md` records the curl example and the real response for every endpoint (AC-15).
+5. One constant for the port log message.
+6. `HttpStatus.*` instead of numeric status literals.
+7. Search is trimmed only in the schema, not again in the service.
+8. Stored products are frozen.
+9. `ApiExceptionFilter` returns early when the response headers were already sent.
+
 ## Out of scope
 
 Persistence, authentication, pagination, rate limiting, OpenAPI.

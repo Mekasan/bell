@@ -158,7 +158,7 @@ describe('/api/wishlist', () => {
       });
     });
 
-    it('AC-7: a malformed JSON body is a 400 VALIDATION_ERROR "Request body is not valid JSON"', async () => {
+    it('AC-7, AC-18: a malformed JSON body is a 400 VALIDATION_ERROR "Request body must be a JSON object"', async () => {
       const res = await addToWishlist('{"productId": 3');
 
       expect(res.status).toBe(400);
@@ -167,12 +167,30 @@ describe('/api/wishlist', () => {
       expect(body).toMatchObject({
         statusCode: 400,
         code: ErrorCode.VALIDATION_ERROR,
-        message: 'Request body is not valid JSON',
+        message: 'Request body must be a JSON object',
       });
       expect(JSON.stringify(body)).not.toMatch(
         /Unexpected|position|SyntaxError/,
       );
     });
+
+    it.each(['null', '"x"', '3'])(
+      'AC-18: the JSON body %s is a 400 VALIDATION_ERROR "Request body must be a JSON object"',
+      async (rawBody) => {
+        const res = await addToWishlist(rawBody);
+
+        expect(res.status).toBe(400);
+        expect(res.headers['content-type']).toMatch(/application\/json/);
+        const body = ApiErrorSchema.parse(res.body);
+        expect(body).toMatchObject({
+          statusCode: 400,
+          code: ErrorCode.VALIDATION_ERROR,
+          message: 'Request body must be a JSON object',
+        });
+        expect(res.text).not.toMatch(/Unexpected|position|SyntaxError/);
+        expect((await getWishlist()).items).toEqual([]);
+      },
+    );
 
     it('AC-8: an unknown product 999 is a 404 PRODUCT_NOT_FOUND', async () => {
       const res = await addToWishlist({ productId: 999 });
