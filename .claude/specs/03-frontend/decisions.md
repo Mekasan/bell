@@ -116,3 +116,30 @@ The plan leaves the following details open; the tests pin them. In each case the
 - **Requests that never resolve.** "Stays in flight" is modelled with `pending()`, a promise that never settles. In the optimistic tests, every wishlist fetch after the first one is `pending()`, so the cache shows exactly what `onMutate` / `onError` left behind and a later refetch cannot mask a missing rollback.
 - **Asserting that nothing changed.** These assertions run after `flushAsyncWork()`, which runs one `setTimeout(0)` macrotask inside `act`, because TanStack Query batches observer notifications with `setTimeout(0)`. This is a flush, not a sleep.
 - **Timers.** No fake timers are used. The debounce is verified with real timers (see the "Deviations" entry in `progress.md`).
+
+## Implement phase: Node engine range (plan amendment)
+
+- **Context.** `react-router@8` declares `engines.node` `>=22.22.0`; the root `package.json` allowed `^20.19.0 || >=22.13.0`, so it advertised Node versions the frontend cannot run on (recorded in `debt.md` during the tests phase).
+- **Options.** Keep the range and document the gap; raise the root range and pin `.nvmrc` to an exact 22.22+ version; raise the root range and keep `.nvmrc` at `22`.
+- **Choice.** Root `engines.node` becomes `>=22.22.0`; `.nvmrc` stays `22` (plan › Amendments).
+- **Reason.** The declared range must match the strictest dependency. `.nvmrc` `22` resolves to the latest 22.x, which already satisfies 22.22+, so pinning a patch version adds churn without benefit.
+
+## Implement phase: decisions
+
+- **`useWishlistToggle` invalidation.**
+  - Context: AC-11 wants one refetch after the last overlapping mutation settles; tests keep refetches in flight forever.
+  - Options: return the `invalidateQueries` promise from `onSettled` (mutation stays pending until the refetch ends); fire and forget.
+  - Choice: `void queryClient.invalidateQueries(...)` when `isMutating({ mutationKey: ['wishlist'] }) === 1`.
+  - Reason: in TanStack Query v5 the settling mutation still counts as running inside `onSettled`, hence `=== 1`. Not awaiting keeps the mutation from hanging on a slow refetch.
+- **Add or remove is decided in `toggle`, from the `['wishlist']` cache** (an empty list when not loaded), and passed to the mutation as `add`. Rollback restores the snapshot taken in `onMutate`; with overlapping mutations the final invalidation corrects any clobbered state.
+- **Query client defaults in `app/query-client.ts`** (`createQueryClient`, `shouldRetryQuery`): no retry when the error is an `ApiError` with a 4xx status, otherwise one retry; `staleTime` 30 s; mutations `retry: false`. `App` creates it with `useState`, so it is per app instance, not a module singleton.
+- **Router created inside `App`** (`useState(() => createBrowserRouter(routes))`) so `routes` stay plain objects shared with `createMemoryRouter` in tests and rendering `<App />` twice does not share router state.
+- **Error containment.** `AppLayout` renders `<ErrorBoundary key={pathname}><Outlet /></ErrorBoundary>`: the layout stays visible, and navigating away from a crashed page resets the boundary. `App` adds an outer boundary around the router.
+- **Notifications.** A FIFO queue in `NotificationsProvider`; a single `Snackbar` keyed by notification id shows `queue[0]`. Close (the `Alert` close button, Escape or the 6 s timeout; click-away ignored) sets `closing`; the transition's `onExited` drops the item and shows the next. No effect is needed.
+- **Image fallback.** On `onError` the card replaces the `img` with a `role="img"` placeholder labelled with the product name (same 4:3 box, an icon). The failed `src` is stored, so a product with a different image resets.
+- **Search field.** Local draft state, committed to the URL 300 ms after the last keystroke (trimmed, `replace: true` so typing does not fill the history); external URL changes (such as "Clear filters") reset the draft with the "adjust state during render" pattern instead of an effect.
+- **URL query** parsed by `readCatalogQuery` into an explicit `CatalogQuery` type (an unknown `type` is dropped) and written by `toSearchParams`; the query key is `['products', { type, search }]` with `keepPreviousData`.
+- **Heading structure.** Page `h1` (Typography `h4`), product names `h2` (`h6` variant), empty and error boundary titles `h2`; the store name in the header is a `p`, so there is one `h1` per page.
+- **Skip link** is a plain MUI `Link` to `#main-content`, shifted off-screen until focused; `main` has `tabIndex={-1}` and no focus outline (it is only focused programmatically).
+- **Vendor chunk split** in `vite.config.ts` to remove the 500 kB build warning instead of raising `chunkSizeWarningLimit`.
+- **Shared dependency on features.** `CatalogPage` uses `WishlistProductGrid` from `features/wishlist`, so both pages share the toggle wiring instead of duplicating it.

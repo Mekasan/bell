@@ -43,26 +43,30 @@ App shell, typed API layer with unified error handling, catalog page with server
 
 ## Acceptance criteria
 
-| ID    | Criterion | Verified by |
-| ----- | --------- | ----------- |
-| AC-1  | `parseEnv` defaults `VITE_API_URL` to `http://localhost:3000/api` and throws naming the variable for `not-a-url` and `ftp://x.y`. | test |
-| AC-2  | HTTP layer: valid 2xx → parsed data; 2xx failing the schema → `INVALID_RESPONSE`; non-2xx with an ApiError body → `ApiError` with that status, code, message and details; non-2xx with a non-JSON body → `INTERNAL_ERROR` with the status; network failure → `NETWORK_ERROR`; 204 → `undefined`. | test |
-| AC-3  | `getUserMessage` returns the texts from task 2 for each code, the generic text for other codes and non-`ApiError` values, and never the server's message. | test |
-| AC-4  | Layout: store name in the header; `Product Library` when the store request fails; nav links; wishlist link named `Wishlist, 2 items` / `Wishlist, 1 item`; skip link moves focus target to `main`. | test |
-| AC-5  | Catalog renders `h1` `Products` and every product as a list item with its name as `h2`, type, price as `$79.99`, an image with `alt` = name, and a wishlist toggle. | test |
-| AC-6  | Choosing `Books` updates the URL to `?type=Books` and requests `{ type: 'Books' }`; typing a search updates `?search=` after the debounce and requests it; opening `/?type=Books&search=code` initialises the controls and the request; `/?type=Toys` is treated as All. | test |
-| AC-7  | Loading shows skeletons; an error shows the user message with `Try again`, which refetches; no results shows `No products found` and `Clear filters`, which clears the URL query; the live region announces `10 products` / `1 product`. | test |
-| AC-8  | `WishlistToggleButton` exposes the names and `aria-pressed` states from task 5 and calls `onToggle` on click and on keyboard activation. | test |
-| AC-9  | Add is optimistic: the toggle is pressed and the header count updates before the request resolves; a 500 rolls back and shows the user message in a notification; a 409 keeps it pressed with no error notification. | test |
-| AC-10 | Remove is optimistic in the same way; a 404 `NOT_IN_WISHLIST` keeps it unpressed with no error notification. | test |
-| AC-11 | With two overlapping toggles, the wishlist is refetched once, after the last mutation settles. | test |
-| AC-12 | `/wishlist` shows `h1` `Wishlist` and the items; removing one updates the list optimistically; empty → `Your wishlist is empty` with `Browse products` linking to `/`; error → user message with `Try again`. | test |
-| AC-13 | An unknown route shows `h1` `Page not found` and a link home. | test |
-| AC-14 | `document.title` is `Products`, `Wishlist` and `Page not found` on the respective pages. | test |
-| AC-15 | A render error inside a page shows `Something went wrong` and a `Reload` button instead of a blank screen. | test |
-| AC-16 | MUI v9 rules and accessibility rules from the `mui-v9` skill are followed (removed APIs, landmarks, heading order, image rules, visible focus). | review |
-| AC-17 | Definition of done from CLAUDE.md; `pnpm dev` serves the app against the real backend. | command |
+| ID    | Criterion                                                                                                                                                                                                                                                                                        | Verified by |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| AC-1  | `parseEnv` defaults `VITE_API_URL` to `http://localhost:3000/api` and throws naming the variable for `not-a-url` and `ftp://x.y`.                                                                                                                                                                | test        |
+| AC-2  | HTTP layer: valid 2xx → parsed data; 2xx failing the schema → `INVALID_RESPONSE`; non-2xx with an ApiError body → `ApiError` with that status, code, message and details; non-2xx with a non-JSON body → `INTERNAL_ERROR` with the status; network failure → `NETWORK_ERROR`; 204 → `undefined`. | test        |
+| AC-3  | `getUserMessage` returns the texts from task 2 for each code, the generic text for other codes and non-`ApiError` values, and never the server's message.                                                                                                                                        | test        |
+| AC-4  | Layout: store name in the header; `Product Library` when the store request fails; nav links; wishlist link named `Wishlist, 2 items` / `Wishlist, 1 item`; skip link moves focus target to `main`.                                                                                               | test        |
+| AC-5  | Catalog renders `h1` `Products` and every product as a list item with its name as `h2`, type, price as `$79.99`, an image with `alt` = name, and a wishlist toggle.                                                                                                                              | test        |
+| AC-6  | Choosing `Books` updates the URL to `?type=Books` and requests `{ type: 'Books' }`; typing a search updates `?search=` after the debounce and requests it; opening `/?type=Books&search=code` initialises the controls and the request; `/?type=Toys` is treated as All.                         | test        |
+| AC-7  | Loading shows skeletons; an error shows the user message with `Try again`, which refetches; no results shows `No products found` and `Clear filters`, which clears the URL query; the live region announces `10 products` / `1 product`.                                                         | test        |
+| AC-8  | `WishlistToggleButton` exposes the names and `aria-pressed` states from task 5 and calls `onToggle` on click and on keyboard activation.                                                                                                                                                         | test        |
+| AC-9  | Add is optimistic: the toggle is pressed and the header count updates before the request resolves; a 500 rolls back and shows the user message in a notification; a 409 keeps it pressed with no error notification.                                                                             | test        |
+| AC-10 | Remove is optimistic in the same way; a 404 `NOT_IN_WISHLIST` keeps it unpressed with no error notification.                                                                                                                                                                                     | test        |
+| AC-11 | With two overlapping toggles, the wishlist is refetched once, after the last mutation settles.                                                                                                                                                                                                   | test        |
+| AC-12 | `/wishlist` shows `h1` `Wishlist` and the items; removing one updates the list optimistically; empty → `Your wishlist is empty` with `Browse products` linking to `/`; error → user message with `Try again`.                                                                                    | test        |
+| AC-13 | An unknown route shows `h1` `Page not found` and a link home.                                                                                                                                                                                                                                    | test        |
+| AC-14 | `document.title` is `Products`, `Wishlist` and `Page not found` on the respective pages.                                                                                                                                                                                                         | test        |
+| AC-15 | A render error inside a page shows `Something went wrong` and a `Reload` button instead of a blank screen.                                                                                                                                                                                       | test        |
+| AC-16 | MUI v9 rules and accessibility rules from the `mui-v9` skill are followed (removed APIs, landmarks, heading order, image rules, visible focus).                                                                                                                                                  | review      |
+| AC-17 | Definition of done from CLAUDE.md; `pnpm dev` serves the app against the real backend.                                                                                                                                                                                                           | command     |
 
 ## Out of scope
 
 Virtualization, pagination, Playwright/axe e2e, i18n, dark mode.
+
+## Amendments
+
+- Root `engines.node` becomes `>=22.22.0` because React Router 8 requires Node 22.22+; `.nvmrc` stays `22`.

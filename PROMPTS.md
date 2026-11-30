@@ -445,3 +445,30 @@ Do not commit. Finish with the exact git commands to commit, using explicit path
 
 [plan omitted — see .claude/specs/03-frontend/plan.md]
 ```
+
+### Step 03 — Implement
+
+```text
+Phase: implement step 03-frontend.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 03 — Implement` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Yourself, before delegating:
+   - Run `pnpm exec prettier --write .claude/specs/03-frontend/plan.md` (table padding only).
+   - Add to plan.md a section `## Amendments` with: "Root `engines.node` becomes `>=22.22.0` because React Router 8 requires Node 22.22+; `.nvmrc` stays `22`." Record it in decisions.md and move the matching debt.md item to resolved.
+3. Delegate to the implementer subagent: implement every task in .claude/specs/03-frontend/plan.md, including the amendment, until all tests pass, without modifying any test file, test-utils or test-ids. Follow the `mui-v9` skill and check uncertain MUI v9 APIs through the mui-mcp server. Routes render every page and the not-found page inside AppLayout, and a page's render error is caught inside the route tree. Then run format:check, lint, typecheck, test and build from the repo root with no warnings, and start pnpm dev to confirm the frontend loads products from the real backend (fetch the page and the API through the Vite dev server), then stop it.
+4. Relay its report: files created/changed, AC status table with how each was verified, decisions, deviations, check results, open questions. For AC-16, list how each review-only item is met: QueryClient defaults, notification queueing and dismissal, image fallback, Reload behaviour, MUI v9 rules, landmarks and heading order.
+
+Do not commit. Then stop.
+```
+
+### Step 03 — Audit
+
+```text
+Phase: audit step 03-frontend.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 03 — Audit` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Run the security-auditor, quality-auditor and architecture-auditor subagents in parallel on step 03-frontend (.claude/specs/03-frontend/plan.md). They are read-only. The tests were committed before implementation, so the implementation is the uncommitted diff (git status and git diff HEAD, including untracked files). The quality auditor pays particular attention to the mui-v9 skill rules, accessibility and the optimistic-update logic.
+3. When all three finish, write .claude/specs/03-frontend/audit.md with: the date; each auditor's report verbatim under its own heading; a merged findings table with duplicates combined, sorted by severity (`Severity | Axis | File:line | Issue | Suggested fix`); and the verdict `Ready to commit: yes / no` — "no" if any blocker or major finding exists.
+
+Do not change any other file and do not commit. Then report the merged findings table and the verdict, and stop.
+```

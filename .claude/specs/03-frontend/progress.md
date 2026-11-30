@@ -8,6 +8,7 @@ Start of the tests phase: step 02 closed. The frontend is the step-01 scaffold (
 
 - Spec `plan.md` created.
 - Dependencies added for the tests phase (see `decisions.md` › "Tests phase: dependencies").
+- Implement phase: all plan tasks 1-8 and the amendment (root `engines.node` `>=22.22.0`, `.nvmrc` unchanged). Details under "Implement".
 
 ## Deviations from plan
 
@@ -96,3 +97,44 @@ A throwaway implementation was written from the spec in a copy of the repo outsi
 - `routes` must be a `RouteObject[]` that renders the pages inside `AppLayout`, with `*` → `NotFoundPage` inside the layout too (the tests look for the home link inside `main`). A render error in a page must be caught below the router (for example `ErrorBoundary` around the `Outlet`, or an `errorElement` that renders the same UI).
 - `useWishlistToggle()` must return a function that does not reject (fire-and-forget `mutate`). A returned rejected promise would surface as an unhandled rejection in tests.
 - The test QueryClient uses `staleTime: Infinity`; observer notifications are batched with `setTimeout(0)`. Implementations must not rely on a refetch-on-mount for correctness.
+
+## Implement
+
+### Files
+
+Created (under `apps/frontend/`): `.env.example`; `src/shared/config/env.ts`; `src/shared/api/{api-error,http}.ts`; `src/shared/hooks/use-document-title.ts`; `src/shared/notifications/{NotificationsProvider.tsx,notifications-context.ts,index.ts}`; `src/shared/ui/{PriceTag,WishlistToggleButton,ProductCard,ProductGrid,LoadingGrid,ErrorState,EmptyState}/` (component + `index.ts`) and `src/shared/ui/index.ts`; `src/app/{App,AppLayout,ErrorBoundary,NotFoundPage}.tsx`, `src/app/{api,query-client,theme}.ts`, `src/app/routes.tsx`; `src/features/catalog/{CatalogPage.tsx,ProductTypeFilter.tsx,SearchField.tsx,catalog-query.ts,api.ts}`; `src/features/wishlist/{WishlistPage.tsx,WishlistProductGrid.tsx,use-wishlist.ts,api.ts}`.
+
+Changed: root `package.json` (`engines.node`); `apps/frontend/src/main.tsx` (renders `app/App`, no `CssBaseline` there any more); `apps/frontend/vite.config.ts` (vendor chunks, see deviations); `.claude/specs/03-frontend/plan.md` (formatted by `pnpm format`, the open question from the tests phase).
+
+Deleted: `apps/frontend/src/App.tsx` (scaffold). No test file, test-utils file or `test-ids.ts` was touched (`git status` shows none).
+
+### Deviations
+
+- **Vendor chunk split in `vite.config.ts`.** The production build warned "chunk larger than 500 kB" (732 kB). The definition of done forbids unexplained warnings, so `build.rolldownOptions.output.codeSplitting.groups` splits `mui`/`emotion` and `react`/`react-router` into their own chunks (largest chunk now 311 kB, no warning). Not in the plan; it is a build-config change only.
+- **`LoadingGrid` takes a required `label` prop** (the plan leaves its props free): it is a `role="status"` region with that accessible name, so screen readers hear "Loading products" / "Loading wishlist".
+- **`ErrorBoundary` also wraps `RouterProvider` in `App`**, in addition to wrapping the `Outlet` in the layout, so a failure in the layout itself does not blank the screen.
+- **Notification queue** has no explicit max length; each notification waits for the previous one to leave (6 s auto-hide or close button).
+
+### Verification of review-only ACs (AC-16)
+
+MUI v9 API use was checked against the installed type declarations in `apps/frontend/node_modules/@mui/material` (the `mui-mcp` tools are not available to the subagent): `ButtonBase.d.ts` (`nativeButton`), `Snackbar.d.ts` (`slotProps.transition`, `onClose` reasons, `autoHideDuration`), `Grid` (`size`, `component`), `ToggleButtonGroup.d.ts` (`exclusive`, `onChange`). Mapping to the rules is in the final report of the phase.
+
+### Check results (repo root)
+
+- `pnpm format:check`: green.
+- `pnpm lint`: green, no warnings.
+- `pnpm typecheck`: green (shared, backend, frontend).
+- `pnpm test`: shared 6 files / 148 tests, backend 18 files / 153 tests, frontend 17 files / 116 tests, all passed; no stderr or act warnings.
+- `pnpm build`: green, no warnings (frontend: `index` 112 kB, `react` 308 kB, `mui` 311 kB).
+
+### Dev verification (`pnpm dev`)
+
+The frontend calls the backend directly (`VITE_API_URL` default `http://localhost:3000/api`, CORS allows `http://localhost:5173`); there is no Vite proxy.
+
+- `curl -i http://localhost:5173/` -> `200 OK`, the app HTML. `curl http://localhost:5173/src/main.tsx` -> transformed module importing `/src/app/App.tsx` (`200`).
+- `curl http://localhost:3000/api/store-name` -> `{"name":"The Tech Library"}`.
+- `curl 'http://localhost:3000/api/products?type=Books'` with `Origin: http://localhost:5173` -> `200`, `Access-Control-Allow-Origin: http://localhost:5173`, body `{"items":[{"id":2,"name":"JavaScript: The Good Parts","type":"Books",...`.
+- Preflight `OPTIONS /api/wishlist` (`Access-Control-Request-Method: POST`, header `content-type`) -> `204`, `Access-Control-Allow-Methods: GET,POST,DELETE`, `Access-Control-Allow-Headers: content-type`.
+- `GET /api/wishlist` -> `{"items":[]}`.
+- Not verified in a browser (no browser tooling in this phase): the rendered UI against the real backend, and the images (backend CSP only applies to API responses).
+- Dev processes were killed afterwards; ports 3000 and 5173 are free, no `nest`/`vite`/`tsc --watch` process is left.
