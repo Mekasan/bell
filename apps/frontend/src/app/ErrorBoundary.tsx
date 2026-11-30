@@ -1,7 +1,5 @@
-import { Component, type ReactNode } from 'react';
-import Button from '@mui/material/Button';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { ErrorFallback } from './ErrorFallback';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -9,6 +7,11 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+}
+
+/** The single place render errors are reported; swap in a monitoring service here. */
+function reportError(error: Error, info: ErrorInfo): void {
+  console.error(error, info.componentStack);
 }
 
 export class ErrorBoundary extends Component<
@@ -21,20 +24,11 @@ export class ErrorBoundary extends Component<
     return { hasError: true };
   }
 
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    reportError(error, info);
+  }
+
   render() {
-    if (!this.state.hasError) return this.props.children;
-    return (
-      <Stack spacing={2} role="alert" sx={{ alignItems: 'center', py: 8 }}>
-        <Typography variant="h5" component="h2">
-          Something went wrong
-        </Typography>
-        <Typography color="text.secondary">
-          An unexpected error occurred. Reloading the page may help.
-        </Typography>
-        <Button variant="contained" onClick={() => window.location.reload()}>
-          Reload
-        </Button>
-      </Stack>
-    );
+    return this.state.hasError ? <ErrorFallback /> : this.props.children;
   }
 }

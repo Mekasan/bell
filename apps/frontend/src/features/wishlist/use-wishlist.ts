@@ -18,13 +18,14 @@ interface ToggleVariables {
 }
 
 interface ToggleContext {
-  previous: Product[] | undefined;
+  /** Where the product was before an optimistic removal. */
+  index: number;
 }
 
 export function useWishlist(): UseQueryResult<Product[]> {
   return useQuery({
     queryKey: WISHLIST_KEY,
-    queryFn: () => fetchWishlist(),
+    queryFn: ({ signal }) => fetchWishlist(signal),
   });
 }
 
@@ -53,19 +54,29 @@ export function useWishlistToggle(): (product: Product) => void {
     ToggleContext
   >({
     mutationKey: WISHLIST_KEY,
+    // One request at a time: the server sees the toggles in the order the user made them.
+    scope: { id: 'wishlist' },
     mutationFn: ({ product, add }) =>
       add ? addToWishlist(product.id) : removeFromWishlist(product.id),
     onMutate: async ({ product, add }) => {
       await queryClient.cancelQueries({ queryKey: WISHLIST_KEY });
-      const previous = queryClient.getQueryData<Product[]>(WISHLIST_KEY);
-      queryClient.setQueryData<Product[]>(WISHLIST_KEY, (items = []) =>
+      const items = queryClient.getQueryData<Product[]>(WISHLIST_KEY) ?? [];
+      const index = items.findIndex(({ id }) => id === product.id);
+      queryClient.setQueryData<Product[]>(
+        WISHLIST_KEY,
         add ? [...items, product] : items.filter(({ id }) => id !== product.id),
       );
-      return { previous };
+      return { index };
     },
-    onError: (error, { add }, context) => {
+    onError: (error, { product, add }, context) => {
       if (isDesiredStateAlreadyReached(error, add)) return;
-      if (context) queryClient.setQueryData(WISHLIST_KEY, context.previous);
+      // Undo only this product: a snapshot would also undo other, successful toggles.
+      queryClient.setQueryData<Product[]>(WISHLIST_KEY, (items = []) => {
+        const others = items.filter(({ id }) => id !== product.id);
+        if (add) return others;
+        const index = Math.min(context?.index ?? others.length, others.length);
+        return [...others.slice(0, index), product, ...others.slice(index)];
+      });
       notify({ message: getUserMessage(error), severity: 'error' });
     },
     onSettled: () => {

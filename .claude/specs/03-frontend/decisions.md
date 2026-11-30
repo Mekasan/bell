@@ -176,3 +176,30 @@ The audit amendments (AC-18 to AC-27) leave these details open; the tests pin th
 - **Focus after removal (AC-25)** is asserted once the removal has succeeded and the list no longer shows the item, so moving focus either optimistically or on success passes. The heading needs `tabIndex={-1}` to be focusable.
 - **Image fallback (AC-27)**: after an `error` event on the image, the card has exactly one element with role `img` named after the product, and no element whose `src` is the failed URL. Whether the placeholder is an element with `role="img"` or an `<img>` with a different source is left open.
 - **`SEARCH_MAX_LENGTH` (AC-19)** is exported from `@catalog/shared` and equals 100, and `ProductQuerySchema` accepts exactly that length and rejects one more. The frontend asserts `maxlength` equal to `String(SEARCH_MAX_LENGTH)`. The URL clamp is tested with `'x'.repeat(100) + 'yz'`, and the expected request is `[{ search: 'x'.repeat(100) }]`. That is the only request, so the clamp has to happen before the first request.
+
+## Audit fixes: implementation decisions
+
+- **No notification for a failed wishlist load on `/wishlist`.**
+  - Context: AC-23 asks for one error notification when the wishlist request fails; the wishlist page already renders that failure inline with a retry.
+  - Options: notify on every page; notify everywhere except `/wishlist`.
+  - Choice: on `/wishlist` the failure shows only the inline error; the notification applies on the other pages.
+  - Reason: page-level load failures render inline (code standards); a second message about the same failure on the same page is noise.
+- **Focus after a failed removal on the wishlist page.**
+  - Context: AC-25 moves focus to the `Wishlist` heading after a removal; the removal can fail and be rolled back.
+  - Options: move focus back to the restored item's toggle; leave focus on the heading.
+  - Choice: focus stays on the `Wishlist` heading; the item reappears and the error notification explains why.
+  - Reason: moving focus a second time is disorienting and races the rollback render; the notification is announced, so the user learns what happened without losing their place.
+- **Rollback restores only the failed product.**
+  - Context: with `scope: { id: 'wishlist' }` (AC-21) only the `mutationFn` calls are queued; `onMutate` and the optimistic updates still apply immediately.
+  - Options: restore the whole-list snapshot taken in `onMutate`; revert only the product whose mutation failed.
+  - Choice: revert only the failed product (re-insert it after a failed removal, drop it after a failed add).
+  - Reason: a snapshot taken before a concurrent, successful toggle would undo that toggle on rollback.
+
+## Audit fixes: implementation notes
+
+- **`shared/hooks/` folder.** Holds app-agnostic React hooks without feature knowledge (today `use-document-title.ts`). Features import from it; it imports from no feature.
+- **`ApiError.cause`** is declared as a field (ES2020 `lib` has no `ErrorOptions`); alternative was raising the `lib`, which affects the whole frontend for one property.
+- **Removal rollback keeps the position.** `onMutate` records the product's index; a failed removal re-inserts it there (clamped), so a single failed toggle restores the exact previous array.
+- **`useNotifyWishlistFailure`** remembers the last notified error object in a ref, so navigating between pages does not repeat the notification for the same failure; a retry that fails again produces a new error and notifies again.
+- **Focus on removal** moves to the `Wishlist` heading when the toggle is clicked (optimistic), through an `onRemove` prop on `WishlistProductGrid`.
+- **Route `errorElement` is not reported** by our `reportError`; React Router logs it.

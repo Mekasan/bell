@@ -498,3 +498,20 @@ Phase: audit fixes for step 03-frontend — spec amendment and tests.
 
 Do not commit. Finish with the exact git commands to commit, using explicit paths. Then stop.
 ```
+
+### Step 03 — Audit fixes: implementation
+
+```text
+Phase: audit fixes for step 03-frontend — implementation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 03 — Audit fixes: implementation` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Record in .claude/specs/03-frontend/decisions.md:
+   - On `/wishlist`, a failed wishlist load shows only the inline error, no extra notification (AC-23 notification applies elsewhere).
+   - When a removal on the wishlist page fails and is rolled back, focus stays on the `Wishlist` heading; the item reappears and the error notification explains why.
+   - Rollback restores only the product whose mutation failed, because with `scope` the optimistic updates still apply immediately (AC-21).
+3. Delegate to the implementer subagent: implement everything in the "Amendments from the audit" section of .claude/specs/03-frontend/plan.md, including the non-behavioural fixes and the zod upgrade, following the decisions above, until all tests pass, without modifying any test file, test-utils or test-ids. Rebuild shared after adding `SEARCH_MAX_LENGTH`. Then run format:check, lint, typecheck, test and build from the repo root with no warnings.
+4. Run the quality-auditor and security-auditor subagents in parallel on the uncommitted diff only. Append their reports to .claude/specs/03-frontend/audit.md under `## Final check`, with a merged findings table and the verdict `Ready to commit: yes / no`.
+5. If the verdict is yes, mark step 03 closed in progress.md.
+
+Do not commit. Report: files changed, check results, the final-check findings and verdict, and the exact git commands to commit. Then stop.
+```

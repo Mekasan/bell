@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import TextField from '@mui/material/TextField';
+import { SEARCH_MAX_LENGTH } from '@catalog/shared';
 
 const DEBOUNCE_MS = 300;
 
@@ -14,10 +15,11 @@ export function SearchField({ value, onChange }: SearchFieldProps) {
   const [draft, setDraft] = useState(value);
   const [committed, setCommitted] = useState(value);
 
-  // Follow external changes (e.g. "Clear filters") without touching what is being typed.
+  // Follow external changes (e.g. "Clear filters"). The user's own commit
+  // trims the draft, so it must not overwrite what they typed (spaces included).
   if (committed !== value) {
     setCommitted(value);
-    setDraft(value);
+    if (draft.trim() !== value) setDraft(value);
   }
 
   useEffect(() => {
@@ -34,7 +36,10 @@ export function SearchField({ value, onChange }: SearchFieldProps) {
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       size="small"
-      sx={{ minWidth: { sm: 280 } }}
+      slotProps={{ htmlInput: { maxLength: SEARCH_MAX_LENGTH } }}
+      sx={(theme) => ({
+        [theme.breakpoints.up('sm')]: { minWidth: theme.spacing(35) },
+      })}
     />
   );
 }

@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { ProductSchema, ProductTypeSchema } from './product';
 import { ValidationMessage } from './validation-messages';
 
+/** Longest accepted search text, shared by the API validation and the search field. */
+export const SEARCH_MAX_LENGTH = 100;
+
 const blankToUndefined = (value: unknown): unknown =>
   typeof value === 'string' && value.trim() === '' ? undefined : value;
 
@@ -12,7 +15,7 @@ export const ProductQuerySchema = z.object({
       blankToUndefined(typeof value === 'string' ? value.trim() : value),
     z
       .string({ error: ValidationMessage.singleValue })
-      .max(100, ValidationMessage.searchTooLong)
+      .max(SEARCH_MAX_LENGTH, ValidationMessage.searchTooLong)
       .optional(),
   ),
 });

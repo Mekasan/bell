@@ -6,11 +6,14 @@ import { ApiError } from './api-error';
 async function send(path: string, init?: RequestInit): Promise<Response> {
   try {
     return await fetch(`${env.VITE_API_URL}${path}`, init);
-  } catch {
+  } catch (error) {
+    // A cancelled request is not a failure the user should hear about.
+    if (init?.signal?.aborted) throw error;
     throw new ApiError({
       status: 0,
       code: 'NETWORK_ERROR',
       message: 'The request could not be sent.',
+      cause: error,
     });
   }
 }

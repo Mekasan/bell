@@ -4,17 +4,13 @@ import { useSearchParams } from 'react-router';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import type { Product, ProductType } from '@catalog/shared';
+import type { Product, ProductQuery, ProductType } from '@catalog/shared';
 import { getUserMessage } from '../../shared/api/api-error';
 import { useDocumentTitle } from '../../shared/hooks/use-document-title';
 import { EmptyState, ErrorState, LoadingGrid } from '../../shared/ui';
-import { WishlistProductGrid } from '../wishlist/WishlistProductGrid';
+import { WishlistProductGrid } from '../wishlist';
 import { fetchProducts } from './api';
-import {
-  readCatalogQuery,
-  toSearchParams,
-  type CatalogQuery,
-} from './catalog-query';
+import { readCatalogQuery, toSearchParams } from './catalog-query';
 import { ProductTypeFilter } from './ProductTypeFilter';
 import { SearchField } from './SearchField';
 
@@ -64,7 +60,7 @@ export function CatalogPage() {
   const query = readCatalogQuery(searchParams);
 
   const update = useCallback(
-    (change: CatalogQuery, options?: { replace: boolean }) =>
+    (change: ProductQuery, options?: { replace: boolean }) =>
       setSearchParams(
         (current) =>
           toSearchParams({ ...readCatalogQuery(current), ...change }),
@@ -80,7 +76,7 @@ export function CatalogPage() {
 
   const { data, error, isError, isPending, refetch } = useQuery({
     queryKey: ['products', { type: query.type, search: query.search }],
-    queryFn: () => fetchProducts(query),
+    queryFn: ({ signal }) => fetchProducts(query, signal),
     placeholderData: keepPreviousData,
   });
 

@@ -48,6 +48,7 @@ export function ProductCard({ product, action }: ProductCardProps) {
           image={product.image}
           alt={product.name}
           loading="lazy"
+          referrerPolicy="no-referrer"
           onError={() => setFailedImage(product.image)}
           sx={{ aspectRatio: IMAGE_ASPECT_RATIO, objectFit: 'cover' }}
         />

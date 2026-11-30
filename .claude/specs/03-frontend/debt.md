@@ -12,3 +12,7 @@ Items deliberately deferred, with the reason and the suggested follow-up.
 - **Dev-only advisories in `vite`, `vitest` and `happy-dom`.** They affect the dev server and the test environment, not the production bundle. Follow-up: upgrade when patched releases fit the current majors, and re-run `pnpm audit`.
 - **Subagents do not get project MCP servers.** The implementer cannot query `mui-mcp` for MUI v9 APIs. Follow-up: add `mcpServers` to the `implementer` agent frontmatter.
 - **The UI is not checked in a real browser by an agent.** Tests run in happy-dom. Follow-up: the author checks the UI in a browser (layout, focus, snackbars, image fallback) before the demo.
+
+## Open (from the audit fixes)
+
+- **A removed product restored after a failed removal can sit at a different index** if the list changed in between; the final refetch corrects the order.

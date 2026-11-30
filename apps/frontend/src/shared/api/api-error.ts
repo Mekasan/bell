@@ -9,19 +9,24 @@ export interface ApiErrorInit {
   code: ApiErrorCode;
   message: string;
   details?: ApiErrorBody['details'];
+  /** The underlying failure, when this error wraps another one. */
+  cause?: unknown;
 }
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ApiErrorCode;
   readonly details?: ApiErrorBody['details'];
+  // Declared here: the ES2020 lib has no `Error.cause`.
+  readonly cause?: unknown;
 
-  constructor({ status, code, message, details }: ApiErrorInit) {
+  constructor({ status, code, message, details, cause }: ApiErrorInit) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.cause = cause;
   }
 }
 

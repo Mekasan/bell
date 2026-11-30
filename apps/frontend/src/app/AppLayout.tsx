@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import AppBar from '@mui/material/AppBar';
@@ -9,7 +10,9 @@ import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
-import { useWishlist } from '../features/wishlist/use-wishlist';
+import { useWishlist } from '../features/wishlist';
+import { getUserMessage } from '../shared/api/api-error';
+import { useNotify } from '../shared/notifications';
 import { fetchStoreName } from './api';
 import { ErrorBoundary } from './ErrorBoundary';
 
@@ -42,12 +45,31 @@ function SkipLink() {
   );
 }
 
+/**
+ * Tells the user once per failure that the wishlist could not be loaded. The
+ * wishlist page shows that failure inline, so it stays quiet there.
+ */
+function useNotifyWishlistFailure(error: unknown): void {
+  const notify = useNotify();
+  const { pathname } = useLocation();
+  const notified = useRef<unknown>(null);
+  const onWishlistPage = pathname === '/wishlist';
+
+  useEffect(() => {
+    if (error === null || onWishlistPage || notified.current === error) return;
+    notified.current = error;
+    notify({ message: getUserMessage(error), severity: 'error' });
+  }, [error, onWishlistPage, notify]);
+}
+
 function StoreHeader() {
   const { data: storeName } = useQuery({
     queryKey: ['store-name'],
-    queryFn: fetchStoreName,
+    queryFn: ({ signal }) => fetchStoreName(signal),
   });
-  const { data: wishlist } = useWishlist();
+  const { data: wishlist, error: wishlistError } = useWishlist();
+  const wishlistFailed = wishlistError !== null && wishlist === undefined;
+  useNotifyWishlistFailure(wishlistFailed ? wishlistError : null);
   const wishlistCount = wishlist?.length ?? 0;
 
   return (
@@ -71,10 +93,12 @@ function StoreHeader() {
             to="/wishlist"
             nativeButton={false}
             color="inherit"
-            aria-label={wishlistLinkLabel(wishlistCount)}
+            aria-label={
+              wishlistFailed ? undefined : wishlistLinkLabel(wishlistCount)
+            }
           >
             <Badge
-              badgeContent={wishlistCount}
+              badgeContent={wishlistFailed ? null : wishlistCount}
               color="secondary"
               showZero
               sx={{ pr: 1.5 }}

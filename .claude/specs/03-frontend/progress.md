@@ -236,3 +236,33 @@ Tests that already pass, and why:
 - `packages/shared/src/catalog.test.ts`: TS2305, `SEARCH_MAX_LENGTH` is not exported from `./index`.
 
 The frontend resolves `@catalog/shared` from `dist`, so the shared package must be rebuilt after adding the constant.
+
+## Audit fixes: implement
+
+### Done
+
+- AC-18: the search field keeps the typed draft (spaces included) when the URL receives the trimmed commit; only an external URL change (for example "Clear filters") resets it.
+- AC-19: `SEARCH_MAX_LENGTH` (100) in `@catalog/shared`, used by `ProductQuerySchema`, the field's `maxLength` and the URL clamp in `readCatalogQuery`.
+- AC-20: `ErrorFallback` is the root route's `errorElement`; `ErrorBoundary` renders the same component.
+- AC-21: `scope: { id: 'wishlist' }`; rollback reverts only the failed product (a removed product returns to its old index).
+- AC-22: `fetchStoreName`, `fetchProducts`, `fetchWishlist` take a trailing `signal`; all three queries pass React Query's signal. A cancelled `fetch` rethrows the original abort error instead of `NETWORK_ERROR`.
+- AC-23: `AppLayout` shows the link without a count and notifies once per failure (not on `/wishlist`).
+- AC-24: fallback title is an `h1`; `LoadingGrid` has visually hidden text.
+- AC-25: `WishlistProductGrid` takes `onRemove`; the wishlist page focuses its `h1` (`tabIndex={-1}`).
+- AC-26: `parseEnv` treats empty as unset, strips one trailing slash, throws in production when missing.
+- AC-27: already satisfied; covered by tests.
+- Non-behavioural: `reportError` in `ErrorBoundary.componentDidCatch`; `features/wishlist/index.ts`; `ProductQuery` replaces `CatalogQuery` and `ProductFilter`; `zod` `^4.6.6` in shared, frontend and backend; `referrerPolicy="no-referrer"`; `cause` on `NETWORK_ERROR`; theme spacing for the search field width; grid constants exported from `ProductGrid/index.ts`.
+
+### Deviations
+
+- `ApiError` declares `cause` itself instead of using `super(message, { cause })`, because the frontend `lib` is ES2020 (no `ErrorOptions`).
+- The route-level `errorElement` does not call `reportError`: React Router already logs errors it catches.
+
+### Check results
+
+- `format:check`, `lint` (no warnings), `typecheck`, `build` (no chunk-size warning): green.
+- `test`: shared 150, backend 153, frontend 148 passed; no act() warnings or console noise.
+
+## Status
+
+**Step 03 closed.** The final check (`audit.md` › "Final check") found no blocker or major findings. Its verdict is `Ready to commit: yes`. Its minor findings and nits are still open; each needs its own prompt.

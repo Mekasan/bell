@@ -193,3 +193,119 @@ Duplicates are combined; when auditors disagreed on severity the higher one is k
 ## Verdict
 
 Ready to commit: **no**. One major finding (#1, the search field strips whitespace while the user types) must be fixed first. There are no blockers.
+
+## Final check
+
+Date: 2026-11-30. Scope: the uncommitted diff of the audit-fix implementation (AC-18 to AC-27 and the non-behavioural fixes). The quality-auditor and security-auditor ran in parallel; their reports follow verbatim.
+
+### Quality auditor
+
+#### Quality audit: step 03-frontend, audit fixes (uncommitted diff only)
+
+The diff is ready to commit. All five checks pass, the tests are untouched, and I found no blocker or major issues. There are 2 minor findings and 5 nits.
+
+##### Checks (repo root)
+
+- `pnpm format:check`: pass. "All matched files use Prettier code style!"
+- `pnpm lint`: pass in shared, backend, frontend and the root config, with no warnings.
+- `pnpm typecheck`: pass in all three workspaces.
+- `pnpm test`: pass. shared 150/150, backend 153/153, frontend 148/148, with no stderr or React warnings in the output.
+- `pnpm build`: pass. shared, backend (nest) and frontend (vite, 901 modules) all build with no warnings.
+
+##### Test integrity
+
+- `git diff HEAD --stat` on spec/test files, `test-utils`, `test/setup.ts` and `shared/test-ids.ts` shows no changes.
+- The only untracked files are `ErrorFallback.tsx` and `features/wishlist/index.ts`, both production code.
+- No `.skip`, `.only` or `.todo`, and no test config changes.
+
+##### Amendments
+
+- **AC-18 to AC-27:** all implemented, and their tests pass.
+- **Non-behavioural fixes:** all present.
+  - `reportError` in `componentDidCatch` is the only `console.error`.
+  - The wishlist feature has its public entry point at `features/wishlist/index.ts`. Production code (`CatalogPage`, `AppLayout`, `routes`) imports only from it; tests still mock `wishlist/api`, which is fine.
+  - Catalog uses the shared `ProductQuery` type.
+  - `zod` is `^4.6.6` in all three packages and resolves to 4.6.7.
+  - `referrerPolicy="no-referrer"` is on product images.
+  - `NETWORK_ERROR` keeps the original error as `cause`.
+  - `theme.spacing(35)` replaces the hard-coded 280px.
+  - The grid constants are exported from `ProductGrid/index.ts`.
+  - `shared/hooks/` is recorded in `decisions.md`.
+
+##### Correctness review (key areas)
+
+- **`use-wishlist.ts`:** `scope` makes only `mutationFn` run one at a time; `onMutate` still applies at once, as `decisions.md` notes. The per-product rollback is correct in every interleaving I traced: add/remove, remove/add, either one failing, and 409/404 treated as "already done". The `isMutating === 1` refetch guard is intact. There is one edge in the index handling (minor finding below).
+- **`AppLayout`:** each failure is notified once, keyed on the error object, and `/wishlist` stays quiet. When the load fails, the badge and the `aria-label` are left out, so the link's accessible name is "Wishlist".
+- **`http.ts`:** a cancelled request rethrows the original error, so React Query handles it as a cancellation. Signals are passed through `fetchStoreName`, `fetchProducts` and `fetchWishlist`.
+- **`env.ts`:** an empty value counts as unset; a missing value in production throws and names `VITE_API_URL`; the dev default is still there.
+- **`SearchField` / `catalog-query`:** the draft keeps the spaces the user typed while the commit is trimmed. "Clear filters" still resets the field. `maxLength` comes from the shared constant, and the URL value is clamped after trimming.
+- **MUI v9:** no removed APIs and no `@emotion` imports; `slotProps.htmlInput` is used correctly.
+- **Types and errors:** no `any`, `@ts-ignore`, `as unknown as` or `!`; no swallowed errors.
+
+##### Findings
+
+| Severity | File:line | Issue | Suggested fix |
+| --- | --- | --- | --- |
+| minor | apps/frontend/src/shared/ui/LoadingGrid/LoadingGrid.tsx:12-22 | The hand-written `visuallyHidden` object is passed to `sx`, where plain numbers are converted: `width: 1` / `height: 1` become `100%` and `margin: -1` becomes `theme.spacing(-1)` = `-8px`, not 1px / -1px. `clip` still hides it, so it looks right, but it is a 100%-sized absolute box with a -8px margin. That can affect overflow and is not the intended pattern. | Use string values (`'1px'`, `'-1px'`), or import the ready-made `visuallyHidden` from `@mui/utils` (needs a dependency justification) and pass it as `style`/`sx`. |
+| minor | apps/frontend/src/features/wishlist/use-wishlist.ts:64,77 | `findIndex` returns `-1` if the product is no longer in the cache when `onMutate` runs. This can happen with two quick remove clicks while `await cancelQueries` is pending: the second removal then gets index -1, and if it fails with a non-404 error, `Math.min(-1, n)` = -1, so `others.slice(0, -1)` puts the product before the last item, not at the end. The final refetch corrects it. | Return `index: -1` as "unknown" and handle it: `const index = context && context.index >= 0 ? Math.min(context.index, others.length) : others.length;` |
+| nit | apps/frontend/src/app/AppLayout.tsx:52-63 | On `/wishlist` the ref is not updated, so a failure seen inline there produces a snackbar later, when the user moves to another page. Also, each failed refetch-on-focus creates a new error object and notifies again. Both are defensible and the second is documented, but the first is not covered in `decisions.md`. | Note it in `decisions.md`, or set `notified.current = error` even when on `/wishlist`. |
+| nit | apps/frontend/src/shared/ui/LoadingGrid/LoadingGrid.tsx:35,39-41 | The `role="status"` region has both `aria-label={label}` and hidden text with the same label, so some screen readers may announce "Loading products" twice. | Keep the hidden text (AC-24 requires it) and drop `aria-label`, or confirm the test pins both. |
+| nit | apps/frontend/src/app/ErrorBoundary.tsx:13 | The module-level `reportError` shadows the browser's global `window.reportError`, which a reader may confuse with the built-in. | Rename it, e.g. `logRenderError`. |
+| nit | apps/frontend/src/shared/config/env.ts:8 | `/\/$/` strips only one trailing slash, so `.../api//` keeps one. | Use `/\/+$/`. |
+| nit | pnpm-lock.yaml:4737 | `zod@4.3.6` is still in the lockfile, pulled only by `eslint-plugin-react-hooks` (via `zod-validation-error`), a dev-only lint tool. The amendment is met for project packages. | Record it in `debt.md` with the other dev-only advisories, or add a `pnpm.overrides` entry. |
+
+##### Verdict
+
+Ready to commit: no blocker or major findings. The `LoadingGrid` sx fix and the `-1` index guard are quick and worth doing first, but neither blocks.
+
+### Security auditor
+
+#### Security audit: 03-frontend audit fixes (uncommitted diff only)
+
+##### Findings
+
+| Severity | File:line | Issue | Suggested fix |
+| --- | --- | --- | --- |
+| minor | pnpm-lock.yaml (backend importer; not changed in this diff) | `pnpm audit --prod` still reports 13 production advisories, all in the backend through `@nestjs/platform-express` → express / multer: proxy-addr <2.0.8 (critical), multer <2.5.0 (high), body-parser <2.4.0 (high), qs <6.16.1 (moderate). They existed before this step and the earlier audit.md mentions them, but they are not in any `debt.md`. Actual risk is low: there is no `trust proxy` setting in apps/backend/src, there are no upload routes, and JSON bodies are small. | Add them to debt.md as a dependency-hygiene follow-up (bump `@nestjs/platform-express` / add pnpm `overrides` for proxy-addr, multer, body-parser, qs). This is not part of step 03's scope. |
+| nit | apps/frontend/src/shared/api/http.ts:21-27, 58-59 | The abort check is only in `send()`. If the request is aborted while `response.json()` is still reading the body, `readJson` swallows the AbortError and `request()` throws `INVALID_RESPONSE`. React Query throws away the results of cancelled queries, so the user sees nothing today. Still, the error is classified wrongly. | In `readJson`, rethrow when the error is an `AbortError` (or check `init?.signal?.aborted` in `request()` before `invalidResponse`). |
+| nit | pnpm-lock.yaml:4738 | `zod@4.3.6` is still in the lockfile, but only as a dependency of `eslint-plugin-react-hooks`, which is dev-only. It is not reachable at runtime. | None needed. It goes away when eslint-plugin-react-hooks updates. |
+
+No blocker or major findings.
+
+##### Specific checks
+
+- **Zod upgrade:** `^4.6.6` is set in apps/backend, apps/frontend and packages/shared package.json. All three importers in the lockfile resolve `zod@4.6.7` from the npm registry with an integrity hash. `pnpm audit --prod` no longer reports zod. No new dependencies or install scripts.
+- **What errors show the user:**
+  - `ErrorFallback.tsx` shows only fixed text and a Reload button.
+  - `reportError` sends the error and component stack to `console.error` in the user's own browser only. The UI never shows them.
+  - `ApiError.cause` is stored but never read: `getUserMessage` maps by `code` to fixed strings, and the snackbar text (`NotificationsProvider.tsx:61`) comes only from `getUserMessage`. A grep for `.message`/`.cause` in non-test frontend code finds no other place that renders them.
+  - The route-level `errorElement` reuses the same generic fallback.
+- **Env:** `import.meta.env` is read only in `shared/config/env.ts:30`. `VITE_API_URL` is still zod-validated as an http(s) URL. An empty value counts as unset. In production, an unset value now fails loudly instead of silently defaulting to localhost, which is an improvement. The trailing slash is stripped. The parse error names the variable without echoing a secret, and the variable is not secret anyway. No `.env` files are added or tracked.
+- **Search length limit:** `SEARCH_MAX_LENGTH = 100` is defined once in `packages/shared/src/catalog.ts:6`. The backend schema uses it (`.max(SEARCH_MAX_LENGTH, …)`), and so do the frontend `maxLength` (SearchField.tsx:39) and the URL value clamp (catalog-query.ts:10). The server stays the authority. The client clamp only avoids sending a request that would get a 400.
+- **Image `referrerPolicy`:** `referrerPolicy="no-referrer"` is set on the product image (ProductCard.tsx:51). Image URLs are still restricted to http(s) by the shared schema.
+- **Abort signals:** React Query's `signal` is passed through to `fetch` for store-name, products and wishlist. An aborted fetch rethrows the native error, so the user is not told about a network failure. See the nit above for the body-read case.
+- **Injection:** there is no `dangerouslySetInnerHTML`, `eval`, `new Function` or `target="_blank"`. Query strings are still built with `URLSearchParams`. The wishlist mutation changes (`scope`, rollback for a single product) only touch client-side cache state.
+
+##### Verdict
+
+**Ready to commit from a security standpoint.** There are no blocker or major findings in the uncommitted diff. I'd recommend recording the existing backend express/multer advisories in debt.md so they are tracked, but this does not block the step.
+
+### Merged findings
+
+Duplicates are combined. Axis: Sec = security, Qual = quality.
+
+| # | Severity | Axis | File:line | Issue | Suggested fix |
+| --- | --- | --- | --- | --- | --- |
+| 1 | minor | Qual | apps/frontend/src/shared/ui/LoadingGrid/LoadingGrid.tsx:12-22 | The visually hidden styles go through `sx`, which turns `width: 1`/`height: 1` into `100%` and `margin: -1` into `-8px`. `clip` still hides the text. | Use string values (`'1px'`, `'-1px'`). |
+| 2 | minor | Qual | apps/frontend/src/features/wishlist/use-wishlist.ts:64,77 | A removal whose product is already gone from the cache records index `-1`. If it then fails, rollback re-inserts the product before the last item instead of at the end. The final refetch corrects the order. | Treat `index < 0` as unknown and append. |
+| 3 | minor | Sec | pnpm-lock.yaml (backend, existing before this step) | `pnpm audit --prod` reports express/multer transitive advisories (proxy-addr, multer, body-parser, qs). Real risk is low: no `trust proxy`, no uploads. They are not tracked in any `debt.md`. | Record them in debt.md; bump `@nestjs/platform-express` or add pnpm `overrides`. |
+| 4 | nit | Qual | apps/frontend/src/app/AppLayout.tsx:52-63 | A failure shown inline on `/wishlist` produces a snackbar later on another page. This is not covered in decisions.md. | Record it, or mark the error as notified on `/wishlist` too. |
+| 5 | nit | Qual | apps/frontend/src/shared/ui/LoadingGrid/LoadingGrid.tsx:35,39-41 | `aria-label` and the hidden text give the same name, so "Loading products" may be announced twice. | Drop `aria-label` if the tests allow it. |
+| 6 | nit | Qual | apps/frontend/src/app/ErrorBoundary.tsx:13 | `reportError` shadows the global `window.reportError`. | Rename it to `logRenderError`. |
+| 7 | nit | Sec | apps/frontend/src/shared/api/http.ts:21-27,58-59 | An abort during the body read surfaces as `INVALID_RESPONSE` rather than the abort error. React Query discards it, so the user sees nothing. | Rethrow `AbortError` from `readJson`. |
+| 8 | nit | Qual | apps/frontend/src/shared/config/env.ts:8 | Only one trailing slash is stripped. | Use `/\/+$/`. |
+| 9 | nit | Qual, Sec | pnpm-lock.yaml:4737 | `zod@4.3.6` remains, pulled only by the dev-only `eslint-plugin-react-hooks`. | Record it with the dev-only advisories in debt.md. |
+
+### Verdict
+
+**Ready to commit: yes.** There are no blocker or major findings. The minor findings and nits are still open; each needs its own prompt.

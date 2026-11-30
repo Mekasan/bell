@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -8,7 +9,11 @@ import { EmptyState, ErrorState, LoadingGrid } from '../../shared/ui';
 import { useWishlist } from './use-wishlist';
 import { WishlistProductGrid } from './WishlistProductGrid';
 
-function WishlistContent() {
+interface WishlistContentProps {
+  onRemove: () => void;
+}
+
+function WishlistContent({ onRemove }: WishlistContentProps) {
   const { data, error, isError, isPending, refetch } = useWishlist();
 
   if (isError) {
@@ -38,18 +43,28 @@ function WishlistContent() {
       />
     );
   }
-  return <WishlistProductGrid products={data} />;
+  return <WishlistProductGrid products={data} onRemove={onRemove} />;
 }
 
 export function WishlistPage() {
   useDocumentTitle('Wishlist');
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // The removed item's button disappears; keep keyboard users in place.
+  const focusHeading = () => headingRef.current?.focus();
 
   return (
     <Stack spacing={3}>
-      <Typography variant="h4" component="h1">
+      <Typography
+        variant="h4"
+        component="h1"
+        tabIndex={-1}
+        ref={headingRef}
+        sx={{ '&:focus': { outline: 'none' } }}
+      >
         Wishlist
       </Typography>
-      <WishlistContent />
+      <WishlistContent onRemove={focusHeading} />
     </Stack>
   );
 }

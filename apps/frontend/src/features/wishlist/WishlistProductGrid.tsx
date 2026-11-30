@@ -4,10 +4,15 @@ import { useWishlistIds, useWishlistToggle } from './use-wishlist';
 
 interface WishlistProductGridProps {
   products: Product[];
+  /** Called when the user takes a product out of the wishlist. */
+  onRemove?: () => void;
 }
 
 /** A product grid whose cards carry a wishlist toggle. */
-export function WishlistProductGrid({ products }: WishlistProductGridProps) {
+export function WishlistProductGrid({
+  products,
+  onRemove,
+}: WishlistProductGridProps) {
   const ids = useWishlistIds();
   const toggle = useWishlistToggle();
 
@@ -18,7 +23,10 @@ export function WishlistProductGrid({ products }: WishlistProductGridProps) {
         <WishlistToggleButton
           productName={product.name}
           inWishlist={ids.has(product.id)}
-          onToggle={() => toggle(product)}
+          onToggle={() => {
+            if (ids.has(product.id)) onRemove?.();
+            toggle(product);
+          }}
         />
       )}
     />

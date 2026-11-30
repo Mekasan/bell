@@ -1,23 +1,22 @@
 import {
   ProductsResponseSchema,
   type Product,
-  type ProductType,
+  type ProductQuery,
 } from '@catalog/shared';
 import { request } from '../../shared/api/http';
 
-export interface ProductFilter {
-  type?: ProductType;
-  search?: string;
-}
-
-export async function fetchProducts(filter: ProductFilter): Promise<Product[]> {
+export async function fetchProducts(
+  query: ProductQuery,
+  signal?: AbortSignal,
+): Promise<Product[]> {
   const params = new URLSearchParams();
-  if (filter.type) params.set('type', filter.type);
-  if (filter.search) params.set('search', filter.search);
-  const query = params.toString();
+  if (query.type) params.set('type', query.type);
+  if (query.search) params.set('search', query.search);
+  const queryString = params.toString();
   const { items } = await request(
-    query ? `/products?${query}` : '/products',
+    queryString ? `/products?${queryString}` : '/products',
     ProductsResponseSchema,
+    { signal },
   );
   return items;
 }

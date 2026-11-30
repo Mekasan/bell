@@ -5,8 +5,10 @@ import {
 } from '@catalog/shared';
 import { request, requestNoContent } from '../../shared/api/http';
 
-export async function fetchWishlist(): Promise<Product[]> {
-  const { items } = await request('/wishlist', WishlistResponseSchema);
+export async function fetchWishlist(signal?: AbortSignal): Promise<Product[]> {
+  const { items } = await request('/wishlist', WishlistResponseSchema, {
+    signal,
+  });
   return items;
 }
 
