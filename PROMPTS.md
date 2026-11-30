@@ -542,3 +542,27 @@ Phase: step 04 — README and closing documentation.
 
 Do not commit. Report: README section list, the verification result step by step, the computed time spent, and the exact git commands to commit. Then stop.
 ```
+
+### Step 05 — Mutation testing
+
+```text
+Phase: step 05 — mutation testing with Stryker (shared and backend).
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 05 — Mutation testing` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. README wording fix: replace the claim that server-side filtering "scales" with: "Filtering on the server keeps the client simple and is where database filtering and pagination would go later." Record it in .claude/specs/04-readme/decisions.md.
+3. Create .claude/specs/05-mutation/ with plan.md (this prompt's requirements), progress.md, decisions.md, debt.md.
+4. Yourself, add `@stryker-mutator/core` and `@stryker-mutator/vitest-runner` as dev dependencies where needed. Check the vitest-runner's supported vitest range against our vitest 4 first; if it does not support it, stop and report instead of downgrading anything.
+5. Configure Stryker for packages/shared and apps/backend:
+   - mutate only production source (`src/**/*.ts`), excluding tests, test-utils, `main.ts` and type-only files;
+   - use each package's existing vitest config; incremental mode with the incremental file in a gitignored location; HTML and clear-text reporters, reports under a gitignored `reports/` folder;
+   - a `mutation` script in each of the two packages and a root `mutation` script that runs both (shared first, after building it);
+   - not part of CI or `pnpm test` — record why in decisions.md (runtime).
+   If the backend cannot run under Stryker because of the SWC decorator transform, run shared only and record the blocker in debt.md.
+6. Run it. Then:
+   - set `thresholds.break` in each config to the achieved score rounded down to the nearest 5, so the score cannot silently drop;
+   - list every surviving and no-coverage mutant in progress.md, classified as (a) equivalent — cannot be killed, with a one-line reason, or (b) a real test gap, with the behaviour that is untested. Do not write or change tests in this phase.
+7. Add a "Mutation testing" section to README.md under Testing: how to run it, the score per package, what the survivors were, and that frontend mutation testing is listed under improvements.
+8. Run format:check, lint, typecheck, test and build from the repo root.
+
+Do not commit. Report: scores per package, the survivor classification table, the run time, check results, and the exact git commands to commit. Then stop.
+```

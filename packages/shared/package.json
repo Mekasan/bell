@@ -25,12 +25,15 @@
     "dev": "node scripts/write-esm-marker.mjs && tsc -b tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.esm.json && tsc --noEmit -p tsconfig.cjs.json",
     "test": "vitest run",
-    "lint": "eslint \"src/**/*.ts\" \"scripts/*.mjs\" \"*.ts\""
+    "lint": "eslint \"src/**/*.ts\" \"scripts/*.mjs\" \"*.ts\"",
+    "mutation": "stryker run"
   },
   "dependencies": {
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "^25.5.2",
     "typescript": "^6.0.2",
     "vitest": "^4.1.4"

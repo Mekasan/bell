@@ -13,7 +13,8 @@
     "predev": "pnpm --filter @catalog/shared run build",
     "pretypecheck": "pnpm --filter @catalog/shared run build",
     "pretest": "pnpm --filter @catalog/shared run build",
-    "typecheck": "pnpm -r run typecheck"
+    "typecheck": "pnpm -r run typecheck",
+    "mutation": "pnpm --filter @catalog/shared run build && pnpm --filter @catalog/shared run mutation && pnpm --filter backend run mutation"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

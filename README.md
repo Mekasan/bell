@@ -43,17 +43,18 @@ No `.env` file is needed for local development: the defaults match the `.env.exa
 
 Run every script from the repository root.
 
-| Script              | What it does                                                    |
-| ------------------- | --------------------------------------------------------------- |
-| `pnpm dev`          | Builds `shared`, then runs shared (watch), backend and frontend |
-| `pnpm dev:backend`  | Backend only (needs `shared` built, see the note below)         |
-| `pnpm dev:frontend` | Frontend only (needs `shared` built, see the note below)        |
-| `pnpm build`        | Builds all workspaces                                           |
-| `pnpm test`         | Builds `shared`, then runs Vitest in every workspace            |
-| `pnpm typecheck`    | Builds `shared`, then runs `tsc --noEmit` in every workspace    |
-| `pnpm lint`         | ESLint in every workspace                                       |
-| `pnpm format`       | Formats the repository with Prettier                            |
-| `pnpm format:check` | Prettier check (what CI runs)                                   |
+| Script              | What it does                                                                 |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `pnpm dev`          | Builds `shared`, then runs shared (watch), backend and frontend              |
+| `pnpm dev:backend`  | Backend only (needs `shared` built, see the note below)                      |
+| `pnpm dev:frontend` | Frontend only (needs `shared` built, see the note below)                     |
+| `pnpm build`        | Builds all workspaces                                                        |
+| `pnpm test`         | Builds `shared`, then runs Vitest in every workspace                         |
+| `pnpm typecheck`    | Builds `shared`, then runs `tsc --noEmit` in every workspace                 |
+| `pnpm lint`         | ESLint in every workspace                                                    |
+| `pnpm format`       | Formats the repository with Prettier                                         |
+| `pnpm format:check` | Prettier check (what CI runs)                                                |
+| `pnpm mutation`     | Builds `shared`, then runs Stryker on shared and backend (opt-in, not in CI) |
 
 The apps import `@catalog/shared` from its build output. `pnpm dev`, `pnpm test` and `pnpm typecheck` build the shared package first, so on a clean clone run them from the root before running any app script on its own (for example `pnpm --filter backend test`). The CI workflow in `.github/workflows/ci.yml` runs `format:check`, `lint`, `typecheck`, `test` and `build`.
 
@@ -138,7 +139,7 @@ Why this shape: the contract lives in one place, so a change to a schema is a ty
 
 ## Key decisions and trade-offs
 
-- **Server-side filtering and search.** The client sends `type` and `search`; the server filters. With 10 products client-side filtering would be simpler, but server-side filtering is what scales and keeps one source of truth for the matching rules.
+- **Server-side filtering and search.** The client sends `type` and `search`; the server filters. With 10 products client-side filtering would also work. Filtering on the server keeps the client simple and is where database filtering and pagination would go later. It also keeps one source of truth for the matching rules.
 - **`{ items }` envelope** for lists instead of a bare array, so pagination or metadata can be added later without a breaking change.
 - **409 on duplicate add instead of an idempotent PUT.** The brief asks for an error on duplicates, so `POST /wishlist` returns `409 ALREADY_IN_WISHLIST`. An idempotent `PUT /wishlist/:productId` would be a reasonable alternative in a real API.
 - **Optimistic updates with per-item rollback.** The heart toggles at once; if the request fails, only that product is restored. If the server says the item is already in the desired state (409 on add, 404 on remove), there is no rollback: the UI is already correct.
@@ -169,6 +170,23 @@ What is covered:
 - **Frontend:** the HTTP layer and error mapping, env parsing, the wishlist hook (optimistic updates, rollback, serialisation), and pages and layout through Testing Library, including routing, search and filter in the URL, loading, empty and error states, notifications and accessibility (roles, names, focus).
 
 Current run (`pnpm test`): **451 tests in 42 files**, all passing — shared 150 (6 files), backend 153 (18 files), frontend 148 (18 files).
+
+### Mutation testing
+
+[Stryker](https://stryker-mutator.io/) mutates the production code of `packages/shared` and `apps/backend` (tests, test helpers and `main.ts` excluded) and reruns the package's Vitest suite for each mutant, to show which changes in behaviour the tests would not notice.
+
+```bash
+pnpm mutation
+```
+
+It builds `shared`, then runs shared and backend. Reports go to `reports/mutation/index.html` in each package (gitignored). Runs are incremental, so a rerun only retests mutants affected by a change. A full run takes about 25 s for shared and 4.5 minutes for the backend (every backend mutant reruns the HTTP tests), so it is a separate opt-in script and not part of `pnpm test` or CI.
+
+| Package | Mutants | Score  | Survived | No coverage | Break threshold |
+| ------- | ------- | ------ | -------- | ----------- | --------------- |
+| shared  | 58      | 94.83% | 3        | 0           | 90              |
+| backend | 227     | 85.90% | 25       | 7           | 85              |
+
+The script fails if a score drops below its break threshold (the achieved score rounded down to 5). Of the 35 surviving or uncovered mutants, 5 are equivalent (they cannot change behaviour) and 30 point at real test gaps, for example: image URL schemes that only start or end with `http`; an `HttpException` with a 5xx status; errors that are not from the body parser being passed on to the exception filter; the detail path of an unknown body field; and log messages, which no test asserts. Each one is listed and classified in [05-mutation/progress.md](.claude/specs/05-mutation/progress.md). Mutation testing of the frontend is listed under improvements below.
 
 ## What I would improve with more time
 

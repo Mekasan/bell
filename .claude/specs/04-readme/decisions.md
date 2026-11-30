@@ -11,3 +11,9 @@
 
 - **Choice:** the example is a real response captured from the running backend during verification (`GET /api/products?type=Toys`), not a hand-written one.
 - **Reason:** the README must not drift from actual behaviour.
+
+## Server-side filtering wording (amended in step 05)
+
+- **Context:** the README said server-side filtering "is what scales". With 10 products in memory that is a claim, not something the code shows.
+- **Choice:** replaced with "Filtering on the server keeps the client simple and is where database filtering and pagination would go later.", keeping the existing point that the matching rules have one source of truth. The lead-in "client-side filtering would be simpler" became "would also work", so it no longer contradicts the new sentence.
+- **Reason:** state what the design gives today and where it leads, without an unmeasured scalability claim.
