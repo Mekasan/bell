@@ -93,3 +93,25 @@ AC-3 was extended (empty `type` is no filter; the search limit applies after tri
 | eslint / `prettier --check --single-quote`  | pass            | on `catalog.test.ts`.                                                                                                                                                                                                                      |
 
 Open question from the test-writer: the tests assert only the parsed output (`z.infer`). If a later step types raw query input with `z.input`, the input type of `type` depends on how blank values are handled (for example `z.preprocess` widens it to `unknown`). Not blocking for step 01.
+
+### Audit amendments (reopened tests phase)
+
+AC-2 (image scheme limited to http/https) and AC-4 (canonical product id) were extended; see `## Amendments from the audit` in `plan.md`. Tests were added to the existing files only; no existing test changed.
+
+| AC   | Test file                              | Test names                                                                                                                                                                                                                                |
+| ---- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-2 | `packages/shared/src/product.test.ts`  | `ProductSchema` › `AC-2: rejects the non-http(s) image URL "%s"` (`javascript:alert(1)`, `ftp://example.com/a.jpg`, `data:image/png;base64,iVBORw0KGgo=`, `file:///etc/passwd`); `AC-2: accepts the http(s) image URL "%s"` (http, https) |
+| AC-4 | `packages/shared/src/wishlist.test.ts` | `ProductIdParamSchema` › `AC-4: coerces the multi-digit string "123" to the number 123`; `AC-4: rejects the non-canonical path parameter %j` ("0x10", "1e3", " 5 ", "+5", "05")                                                           |
+
+| Check                                        | Result          | Notes                                                                                                                                                                                                         |
+| -------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| shared `vitest run` against the current code | fail (expected) | 9 failed / 77 passed. The 4 non-http(s) image cases fail with `expected [] to deeply equal [ [ 'image' ] ]`; the 5 non-canonical id cases fail with `expected true to be false`. The new positive cases pass. |
+| eslint / `prettier --check` on changed files | pass            |                                                                                                                                                                                                               |
+| shared `pnpm typecheck`                      | pass            |                                                                                                                                                                                                               |
+
+Open questions for the fix phase:
+
+- Ids beyond `Number.MAX_SAFE_INTEGER`: a digits-only check accepts `"99999999999999999999"`, which becomes an imprecise number, so two URLs could map to one id. The conservative implementation bounds the id to a safe integer; not asserted by a test.
+- A digits-only regex must be fully anchored so `"5\n"` is rejected; not asserted by a test.
+- Upper-case schemes (`HTTPS://…`), protocol-relative (`//host/a.jpg`) and `http:host` image URLs are unspecified and untested.
+- `prettier .` will also check `PROMPTS.md` and `.claude/specs/01-foundation/audit.md`, which already fail at HEAD (Prettier rewrites the four-backtick fence of the `Step 01 — Audit` entry and reformats audit.md). Decide whether `.prettierignore` excludes them or they are reformatted; earlier `PROMPTS.md` entries must not be rewritten by hand.

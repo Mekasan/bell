@@ -74,6 +74,23 @@ describe('ProductSchema', () => {
     },
   );
 
+  it.each([
+    'javascript:alert(1)',
+    'ftp://example.com/a.jpg',
+    'data:image/png;base64,iVBORw0KGgo=',
+    'file:///etc/passwd',
+  ])('AC-2: rejects the non-http(s) image URL "%s"', (image) => {
+    expect(issuePaths({ ...validProduct, image })).toEqual([['image']]);
+  });
+
+  it.each(['http://example.com/a.jpg', 'https://example.com/a.jpg'])(
+    'AC-2: accepts the http(s) image URL "%s"',
+    (image) => {
+      const product = { ...validProduct, image };
+      expect(ProductSchema.parse(product)).toEqual(product);
+    },
+  );
+
   it('AC-2: rejects an unknown product type', () => {
     expect(issuePaths({ ...validProduct, type: 'books' })).toEqual([['type']]);
   });

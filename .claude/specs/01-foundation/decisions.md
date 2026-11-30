@@ -33,3 +33,18 @@ Decisions taken during this step: context, options considered, choice, reason.
 - **`ProductQuerySchema` via `z.preprocess`.** `type` blank becomes `undefined`; `search` is trimmed, blank becomes `undefined`, then `max(100)` applies to the trimmed value. Parsed output type is `{ type?: ProductType; search?: string }`; the raw input type is `unknown` (the open question from the tests phase, not blocking).
 - **Backend vitest warning.** `oxc: false` in `vitest.config.ts`: unplugin-swc sets `esbuild: false`, and Vite 8 wants `oxc` disabled as well; SWC still does the decorator transform (backend tests pass).
 - **Dependencies.** No new third-party packages. `packages/shared` declares `zod` (already in the lockfile, same `^4.3.6`) and the dev tools already used elsewhere (`typescript`, `vitest`, `@types/node`, same ranges). Apps gain `zod` (same range) and the workspace link.
+
+## Amendments from the audit
+
+- **Image URLs are limited to `http` / `https`.**
+  - Context: `z.url()` accepts any scheme, including `javascript:` and `data:`; the frontend renders `image` into `img src`.
+  - Options: keep `z.url()`; restrict the protocol in the schema.
+  - Choice: restrict to `http` and `https` in `ProductSchema`.
+  - Reason: prevents unsafe URLs from reaching `img src`; the contract is the single place every product passes through.
+- **Product ids must be canonical.**
+  - Context: `z.coerce.number()` accepts `"0x10"`, `"1e3"`, `" 5 "`, `"+5"` and `"05"`, so several paths address the same resource.
+  - Options: keep coercion; accept only a canonical positive integer string.
+  - Choice: canonical only (digits, no leading zero, no sign, no whitespace); anything else is `VALIDATION_ERROR`.
+  - Reason: canonical ids make the API predictable — one id, one URL.
+- **CI, typecheck, lint and format hygiene.** Least-privilege `permissions: contents: read` in CI; shared typecheck covers both build configs so the CJS output cannot drift; one Prettier scope (`prettier .` plus `.prettierignore`) so no tracked file escapes formatting. These follow the audit findings; no alternatives were seriously considered.
+- **`@types/node` deduplicated.** pnpm deduplicated `@types/node` from 22.19.17 to 25.5.2 when the shared package was added; no code impact.

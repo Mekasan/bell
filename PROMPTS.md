@@ -238,3 +238,27 @@ Phase: audit step 01-foundation.
 
 Do not change any other file and do not commit. Then report the merged findings table and the verdict, and stop.
 ````
+
+### Step 01 — Audit fixes: spec and tests
+
+```text
+Phase: audit fixes for step 01-foundation — spec amendment and tests.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 01 — Audit fixes: spec and tests` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Amend .claude/specs/01-foundation/plan.md with a section `## Amendments from the audit`:
+   - ProductSchema `image` accepts only `http` and `https` URLs. Extend AC-2: "rejects an image URL with a non-http(s) scheme such as `javascript:alert(1)` or `ftp://example.com/a.jpg`."
+   - ProductIdParamSchema accepts only a canonical positive integer string. Extend AC-4: "also rejects `"0x10"`, `"1e3"`, `" 5 "`, `"+5"` and `"05"`."
+   - CI job declares `permissions: contents: read`.
+   - Shared `typecheck` checks both the ESM and the CJS tsconfig; `tsconfig.esm.json` extends `tsconfig.json` instead of repeating options; drop the non-standard `module` field from the shared package.json.
+   - Lint covers `packages/shared/scripts/*.mjs` and config files; `format` / `format:check` cover the whole repo through `prettier . ` with a `.prettierignore` (build output, lockfile, coverage).
+   Record the reasons in decisions.md: scheme restriction prevents unsafe URLs reaching `img src`; canonical ids make the API predictable.
+3. Add to .claude/specs/01-foundation/debt.md:
+   - "apps/frontend/src/App.tsx does not check `res.ok` and does not validate the response with StoreNameResponseSchema — fix in step 03."
+   - "ProductQuerySchema input type is `unknown` per field because of `z.preprocess`; type the URL query explicitly in step 03."
+   - "Running one app's tests alone on a clean clone needs shared built first — document in the README in step 04."
+   Add to decisions.md: "pnpm deduplicated @types/node from 22.19.17 to 25.5.2 when the shared package was added; no code impact."
+4. Delegate to the test-writer subagent: add tests for the extended AC-2 and AC-4 cases to the existing shared test files. Confirm they fail against the current implementation for the right reason.
+5. Relay its report and update the AC → tests table in progress.md.
+
+Do not commit. Finish with the exact git commands for me to commit, using explicit paths. Then stop.
+```

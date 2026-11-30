@@ -6,3 +6,6 @@ Items deliberately deferred, with the reason and the suggested follow-up.
 - CI uses `actions/checkout@v4`, `pnpm/action-setup@v4`, `actions/setup-node@v4` by tag, not pinned by SHA. Pin when hardening.
 - `eslint-plugin-react-hooks` 7.0.1 reports an unmet peer for ESLint 10 on install (pre-existing). Revisit when the plugin supports ESLint 10.
 - Shared ESM output uses extensionless relative imports (bundler resolution); it is only for Vite/vitest, not for plain Node ESM.
+- `apps/frontend/src/App.tsx` does not check `res.ok` and does not validate the response with `StoreNameResponseSchema` — fix in step 03.
+- `ProductQuerySchema` input type is `unknown` per field because of `z.preprocess`; type the URL query explicitly in step 03.
+- Running one app's tests alone on a clean clone needs shared built first — document in the README in step 04.

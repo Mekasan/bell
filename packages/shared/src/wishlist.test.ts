@@ -26,6 +26,17 @@ describe('ProductIdParamSchema', () => {
       expect(ProductIdParamSchema.safeParse(value).success).toBe(false);
     },
   );
+
+  it('AC-4: coerces the multi-digit string "123" to the number 123', () => {
+    expect(ProductIdParamSchema.parse('123')).toBe(123);
+  });
+
+  it.each(['0x10', '1e3', ' 5 ', '+5', '05'])(
+    'AC-4: rejects the non-canonical path parameter %j',
+    (value) => {
+      expect(ProductIdParamSchema.safeParse(value).success).toBe(false);
+    },
+  );
 });
 
 describe('AddToWishlistSchema', () => {

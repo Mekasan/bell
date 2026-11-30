@@ -66,6 +66,16 @@ Tooling, hygiene and the shared contract package, so every next step builds on g
 | AC-11 | `node apps/backend/dist/main` serves the same endpoint, and `apps/backend/dist` contains no spec files.                                                                                                                                                                                                                             | command      |
 | AC-12 | The CI workflow runs the same commands as the root scripts, with Node from `.nvmrc` and pnpm from `packageManager`.                                                                                                                                                                                                                 | review       |
 
+## Amendments from the audit
+
+These amend the tasks and acceptance criteria above. Where they conflict, this section wins.
+
+- **Product image scheme.** `ProductSchema.image` accepts only `http` and `https` URLs. AC-2 is extended: it also rejects an image URL with a non-http(s) scheme such as `javascript:alert(1)` or `ftp://example.com/a.jpg`.
+- **Canonical product id.** `ProductIdParamSchema` accepts only a canonical positive integer string (digits only, no leading zero, no sign, no whitespace). AC-4 is extended: it also rejects `"0x10"`, `"1e3"`, `" 5 "`, `"+5"` and `"05"`.
+- **CI permissions.** The CI job declares `permissions: contents: read`.
+- **Shared typecheck and tsconfig.** The shared `typecheck` script checks both the ESM and the CJS tsconfig; `tsconfig.esm.json` extends `tsconfig.json` instead of repeating its options; the non-standard `module` field is removed from `packages/shared/package.json`.
+- **Lint and format coverage.** `pnpm lint` also covers `packages/shared/scripts/*.mjs` and the config files. `format` / `format:check` cover the whole repo through `prettier .`, with a root `.prettierignore` for build output, the lockfile and coverage.
+
 ## Out of scope
 
 Any feature code, new endpoints, UI changes beyond the type swap.
