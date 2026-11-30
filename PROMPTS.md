@@ -309,3 +309,19 @@ Phase: close step 01-foundation.
 
 Do not commit. Report check results and the exact git command to commit. Then stop.
 ```
+
+### Step 02 — Spec and tests
+
+```text
+Phase: spec and tests for step 02-backend.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 02 — Spec and tests` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside), except replace everything from `=== PLAN ===` to `=== END PLAN ===` with the line `[plan omitted — see .claude/specs/02-backend/plan.md]`.
+2. Create .claude/specs/02-backend/plan.md with exactly the content between `=== PLAN ===` and `=== END PLAN ===`. Create progress.md, decisions.md and debt.md in the same folder with the same headings as in step 01.
+3. Yourself (not a subagent), add the test-only dev dependencies to apps/backend: `supertest` and `@types/supertest` (latest stable). Record this in decisions.md.
+4. Delegate to the test-writer subagent: write the tests for every acceptance criterion verified by test (AC-1 to AC-14), following the "Contract for tests" section. Each new test must fail because the behaviour or module is missing. Verify the tests against a throwaway implementation outside the repo, as in step 01.
+5. Relay its report: files created, AC → tests table, the failure reason per suite, contract decisions, open questions.
+
+Do not commit. Finish with the exact git commands for me to commit, using explicit paths. Then stop.
+
+[plan omitted — see .claude/specs/02-backend/plan.md]
+```
