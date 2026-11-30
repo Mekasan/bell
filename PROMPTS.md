@@ -213,3 +213,28 @@ Phase: reopen tests for step 01-foundation (spec amendment).
 
 Do not commit. Finish with the exact git commands for me to commit, using explicit paths. Then stop.
 ```
+
+### Step 01 — Implement
+
+```text
+Phase: implement step 01-foundation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 01 — Implement` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Amend task 1 in .claude/specs/01-foundation/plan.md: a tracked .gitignore already exists, so merge the required entries into it instead of creating a new one, and also ignore `.idea/` and `.claude/settings.local.json`. Record this under "Deviations" in progress.md.
+3. Delegate to the implementer subagent: implement every task in .claude/specs/01-foundation/plan.md until all tests pass, without modifying any test file, and verify every acceptance criterion, including the command-based ones: AC-9 (clean state: delete every node_modules and dist, pnpm install --frozen-lockfile, then all checks, no test warnings), AC-10 (start pnpm dev, check both URLs, stop it) and AC-11 (start node apps/backend/dist/main, check the endpoint and that dist has no spec files, stop it). If, after adding the Prettier config, any test file fails format:check, do not touch it — list the files in the report.
+4. When it finishes, relay its report: files created/changed, AC status table with how each was verified, decisions, deviations, check results, open questions.
+
+Do not commit. Finish with the exact git commands for me to commit this phase: `git add -A` is fine only if `git status` shows no build output, node_modules, .idea/, .DS_Store, *.tsbuildinfo or .claude/settings.local.json; otherwise use explicit paths. Then stop.
+```
+
+### Step 01 — Audit
+
+````text
+Phase: audit step 01-foundation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 01 — Audit` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Run the security-auditor, quality-auditor and architecture-auditor subagents in parallel on step 01-foundation (.claude/specs/01-foundation/plan.md). They are read-only. The tests were committed before implementation, so the implementation is the uncommitted diff (git status and git diff HEAD, including untracked files).
+3. When all three finish, write .claude/specs/01-foundation/audit.md with: the date; each auditor's report verbatim under its own heading; a merged findings table with duplicates combined, sorted by severity (`Severity | Axis | File:line | Issue | Suggested fix`); and the verdict `Ready to commit: yes / no` — "no" if any blocker or major finding exists.
+
+Do not change any other file and do not commit. Then report the merged findings table and the verdict, and stop.
+````

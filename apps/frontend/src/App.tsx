@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { StoreNameResponse } from '@catalog/shared';
 import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
@@ -13,7 +14,7 @@ function App() {
   useEffect(() => {
     fetch(`${API_BASE_URL}/store-name`)
       .then((res) => res.json())
-      .then((data: { name: string }) => setStoreName(data.name))
+      .then((data: StoreNameResponse) => setStoreName(data.name))
       .catch((err) => console.error('Failed to fetch store name:', err));
   }, []);
 

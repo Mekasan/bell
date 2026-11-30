@@ -1,4 +1,10 @@
 node_modules
-.idea
-apps/backend/dist
-apps/frontend/dist
+dist
+coverage
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.claude/settings.local.json

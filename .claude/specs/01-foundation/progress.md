@@ -16,7 +16,36 @@ Side effects of the baseline build: `apps/backend/dist/` (including compiled `*.
 
 ## Done
 
+Implement phase: all plan tasks 1-7.
+
+- Hygiene: `.gitignore` merged, `.nvmrc` (22), `.prettierrc` (`singleQuote`), `engines.node` `^20.19.0 || >=22.13.0`, `format` / `format:check` cover `apps` and `packages`.
+- `typecheck` in every workspace and at the root (frontend also checks `tsconfig.node.json`).
+- Backend: `tsconfig.build.json` (no spec/test files) wired through `nest-cli.json`; vitest `oxc: false` removes the esbuild warning, SWC transform unchanged.
+- `packages/shared` (`@catalog/shared`): schemas, types, `ErrorCode`, dual ESM/CJS build with `exports` map, tests run via vitest.
+- Wiring: both apps depend on `@catalog/shared` (`workspace:*`) and `zod ^4.3.6`; controller, service and `App` use `StoreNameResponse`; root `predev`, `pretypecheck`, `pretest` build shared first.
+- ESLint covers `packages/shared` through the existing root config (`pnpm lint` lints 3 packages).
+- CI: `.github/workflows/ci.yml`.
+
+## Check results (implement phase, clean state)
+
+All workspaces' `node_modules`, `dist` and `*.tsbuildinfo` deleted, then `pnpm install --frozen-lockfile`.
+
+| Command                                    | Result | Notes                                                                                                             |
+| ------------------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`           | pass   | Lockfile updated once (new `packages/shared` importer), then frozen install works.                                |
+| `pnpm format:check`                        | pass   | All matched files, including every test file.                                                                     |
+| `pnpm lint`                                | pass   | 3 workspace projects.                                                                                             |
+| `pnpm typecheck`                           | pass   | shared, backend, frontend (incl. `tsconfig.node.json`).                                                           |
+| `pnpm test`                                | pass   | shared 5 files / 74 tests, backend 4 / 7, frontend 1 / 2. No warnings (esbuild/oxc one gone).                     |
+| `pnpm build`                               | pass   | shared, backend (no spec files in dist), frontend.                                                                |
+| AC-10 `pnpm dev` + curl                    | pass   | `/api/store-name` returned `{"name":"The Tech Library"}` (200), `localhost:5173` 200; stopped, no processes left. |
+| AC-11 `node apps/backend/dist/main` + curl | pass   | same JSON (200); `find apps/backend/dist -name '*spec*' -o -name '*test*'` empty; stopped.                        |
+
 ## Deviations from plan
+
+- Task 1 amended in the implement-phase prompt: a tracked `.gitignore` already exists (it ignores `node_modules`, `.idea`, `apps/backend/dist`, `apps/frontend/dist`), so the required entries are merged into it instead of creating a new file, and `.idea/` and `.claude/settings.local.json` are also ignored.
+- Root `pretypecheck` / `pretest` / `predev` build shared first (plan only names `predev`): backend typecheck and tests resolve `@catalog/shared` through `dist`, so a clean clone needs it built. See `decisions.md`.
+- `.gitignore` also lists `*.tsbuildinfo`, so the tsbuildinfo files in the apps are now ignored.
 
 ## Tests
 

@@ -7,7 +7,7 @@ Tooling, hygiene and the shared contract package, so every next step builds on g
 ## Tasks
 
 1. **Hygiene**
-   - `.gitignore`: `node_modules`, `dist`, `coverage`, `*.tsbuildinfo`, `.env`, `.env.*` (but keep `.env.example`), `.DS_Store`.
+   - `.gitignore` (already tracked: merge these entries into it, do not create a new file): `node_modules`, `dist`, `coverage`, `*.tsbuildinfo`, `.env`, `.env.*` (but keep `.env.example`), `.DS_Store`, `.idea/`, `.claude/settings.local.json`.
    - Root `package.json` `engines.node` → `^20.19.0 || >=22.13.0` (required by ESLint 10 and Vite 8). Add `.nvmrc` with `22`.
    - Add a root `.prettierrc` with `"singleQuote": true` to match the scaffold's style, and make `format` / `format:check` cover `packages/**` as well as `apps/**`.
 2. **Typecheck script**: a `typecheck` script in every workspace package (`tsc --noEmit`, or `tsc -b --noEmit` where project references require it) and a root `typecheck` running `pnpm -r run typecheck`. Frontend config files (`vite.config.ts`, `vitest.config.ts`) are type-checked via `tsconfig.node.json`.

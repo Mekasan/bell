@@ -24,3 +24,12 @@ Decisions taken during this step: context, options considered, choice, reason.
   - Choice: the limit applies after trimming, so 100 characters surrounded by spaces are accepted and 101 characters after trimming are rejected.
   - Reason: padding is not part of the user's query, and the trimmed value is what the server actually searches with.
 - **Prettier config is part of the spec.** The open question from the tests phase is resolved in task 1: a root `.prettierrc` with `"singleQuote": true`, and `format` / `format:check` cover `packages/**`. The "Unspecified edges left open" and "Formatting" notes above are superseded by these entries.
+
+## Implement phase
+
+- **Shared build order for typecheck and test.** Context: apps consume `@catalog/shared` from `dist`, and `pnpm -r run typecheck|test` does not build. Options: vitest/tsconfig path aliases to shared source; build shared in root `pre*` scripts. Choice: root `pretypecheck`, `pretest`, `predev` run the shared build. Reason: apps are tested against the real published shape (exports map, CJS and ESM), no alias drift.
+- **Shared dual build.** Two composite tsconfigs (`tsconfig.esm.json`, `tsconfig.cjs.json`) driven by `tsc -b tsconfig.build.json` (also gives a portable `--watch` for both outputs); `tsBuildInfoFile` lives inside `dist` so deleting `dist` is a clean reset. CJS uses `nodenext`, ESM uses `bundler` resolution (extensionless imports, consumed only by Vite/vitest). A tiny `scripts/write-esm-marker.mjs` writes `dist/esm/package.json` with `"type": "module"`.
+- **Per-condition types in `exports`.** `import` and `require` each carry their own `types`; a single top-level `types` made nodenext backend resolve the ESM declarations and fail.
+- **`ProductQuerySchema` via `z.preprocess`.** `type` blank becomes `undefined`; `search` is trimmed, blank becomes `undefined`, then `max(100)` applies to the trimmed value. Parsed output type is `{ type?: ProductType; search?: string }`; the raw input type is `unknown` (the open question from the tests phase, not blocking).
+- **Backend vitest warning.** `oxc: false` in `vitest.config.ts`: unplugin-swc sets `esbuild: false`, and Vite 8 wants `oxc` disabled as well; SWC still does the decorator transform (backend tests pass).
+- **Dependencies.** No new third-party packages. `packages/shared` declares `zod` (already in the lockfile, same `^4.3.6`) and the dev tools already used elsewhere (`typescript`, `vitest`, `@types/node`, same ranges). Apps gain `zod` (same range) and the workspace link.
