@@ -137,3 +137,11 @@ Notes for the fix phase:
 - The safe-integer bound comes from `z.number().int()` (zod 4 enforces the safe range); piping the digit regex into `z.number().int().positive()` or adding `.max(Number.MAX_SAFE_INTEGER)` both satisfy the tests. A digit regex with a bare `transform(Number)` does not.
 - `z.url({ protocol: /^https?$/ })` is correct for `HTTPS://…`, because the protocol is checked after URL normalisation lowercases it.
 - No test can separate JS `$` (no `m` flag) from end-of-input anchoring, because both reject `"5\n"`.
+
+## Audit fixes (implementation)
+
+Done: `ProductSchema.image` is `z.url({ protocol: /^https?$/i })`; `ProductIdParamSchema` is `z.string().regex(/^[1-9]\d*$/).transform(Number).refine(Number.isSafeInteger)`; CI job has `permissions: contents: read`; shared `typecheck` runs `tsconfig.json`, `tsconfig.esm.json` and `tsconfig.cjs.json`; `tsconfig.esm.json` extends `tsconfig.json`; `module` field removed from `packages/shared/package.json`; shared lint covers `scripts/*.mjs` and `*.ts` config files (Node globals added in `eslint.config.mjs`), root lint also lints `eslint.config.mjs`; `format` / `format:check` use `prettier .` with a root `.prettierignore` (build output, lockfile, tsbuildinfo, coverage, `PROMPTS.md`, `.claude/specs/**/audit.md`).
+
+Deviations: `prettier .` flagged `.claude/agents/implementer.md` and `.claude/agents/test-writer.md`; both were formatted with prettier (one-line change each). `*.tsbuildinfo` was also added to `.prettierignore`.
+
+Checks: format:check, lint, typecheck, test (92 shared, 7 backend, 2 frontend) and build all green, no warnings.

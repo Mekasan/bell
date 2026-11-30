@@ -20,6 +20,14 @@ export default tseslint.config(
     },
   },
 
+  // Node environment for shared package scripts and config files
+  {
+    files: ['packages/shared/**/*.{mjs,ts}'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+
   // React config for frontend TSX/JSX files
   {
     files: ['apps/frontend/**/*.{tsx,jsx}'],

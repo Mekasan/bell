@@ -63,3 +63,8 @@ Decisions taken during this step: context, options considered, choice, reason.
   - Options: reformat them; exclude them in `.prettierignore`.
   - Choice: exclude `PROMPTS.md` and `.claude/specs/**/audit.md`.
   - Reason: they are verbatim logs; earlier entries must not be rewritten, by hand or by a formatter.
+
+## Audit fixes: id schema and lint scope
+
+- Decision: `ProductIdParamSchema` uses a digit regex, `transform(Number)` and `refine(Number.isSafeInteger)` rather than `z.coerce.number()`. Reason: coercion accepts `"0x10"`, `"1e3"`, `" 5 "`; the explicit canonical regex plus safe-integer refine is the strictest and simplest.
+- Decision: root lint is `pnpm -r run lint && eslint eslint.config.mjs`; shared lint adds `scripts/*.mjs` and `*.ts`. Reason: `pnpm -r` skips the root package, so the root config needs its own call.

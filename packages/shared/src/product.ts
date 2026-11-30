@@ -8,7 +8,7 @@ export const ProductSchema = z.object({
   name: z.string().min(1),
   type: ProductTypeSchema,
   price: z.number().nonnegative(),
-  image: z.url(),
+  image: z.url({ protocol: /^https?$/i }),
 });
 export type Product = z.infer<typeof ProductSchema>;
 

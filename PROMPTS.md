@@ -279,3 +279,15 @@ Phase: audit fixes for step 01-foundation — spec and tests, round 2.
 
 Do not commit. Finish with the exact git commands for me to commit this round, using explicit paths. Then stop.
 ```
+
+### Step 01 — Audit fixes: implementation
+
+```text
+Phase: audit fixes for step 01-foundation — implementation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 01 — Audit fixes: implementation` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Delegate to the implementer subagent: implement every item in the "Amendments from the audit" section of .claude/specs/01-foundation/plan.md until all tests pass, without modifying any test file. Then run format:check, lint, typecheck, test and build from the repo root and confirm no warnings.
+3. Run the security-auditor and quality-auditor subagents in parallel on the uncommitted diff only. Append their reports to .claude/specs/01-foundation/audit.md under `## Re-audit after fixes`, with a merged findings table and the verdict `Ready to commit: yes / no`.
+
+Do not commit. Report: files changed, check results, re-audit findings and verdict, and the exact git commands to commit. Then stop.
+```

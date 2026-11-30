@@ -6,7 +6,11 @@ export const AddToWishlistSchema = z.strictObject({
 });
 export type AddToWishlist = z.infer<typeof AddToWishlistSchema>;
 
-export const ProductIdParamSchema = z.coerce.number().int().positive();
+export const ProductIdParamSchema = z
+  .string()
+  .regex(/^[1-9]\d*$/)
+  .transform(Number)
+  .refine(Number.isSafeInteger);
 export type ProductIdParam = z.infer<typeof ProductIdParamSchema>;
 
 export const WishlistResponseSchema = z.object({

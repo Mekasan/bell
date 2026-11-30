@@ -261,3 +261,88 @@ Relevant files:
 - /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/apps/backend/vitest.config.ts
 - /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/.claude/specs/01-foundation/progress.md
 - /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/.claude/specs/01-foundation/decisions.md
+
+## Re-audit after fixes
+
+Scope: the uncommitted diff only (`git diff HEAD` plus the untracked `.prettierignore`). Auditors: `security-auditor` and `quality-auditor`, run in parallel and read-only.
+
+### Security re-audit (uncommitted diff only)
+
+**Scope:** `git diff HEAD` (12 modified files) plus the untracked `.prettierignore`. Behaviour was tested with `node` against `packages/shared/dist/cjs`, which was rebuilt from the current `src`.
+
+#### Amendments verified
+
+| Amendment | Result |
+| --- | --- |
+| Image scheme limited to http(s) (`packages/shared/src/product.ts:11`) | **OK.** Rejected: `javascript:alert(1)`, `JAVASCRIPT:…`, `" javascript:…"`, `"\tjavascript:…"`, `"\u001fjavascript:…"`, `"java\nscript:…"`, `"jav\tascript:…"`, `data:image/png;base64,…`, `data:text/html,…`, `vbscript:`, `ftp://`, `file:///etc/passwd`, `blob:https://…`, and `http://` with no host. |
+| Case-insensitive scheme | **OK.** `HTTPS://…` and `HtTp://…` are accepted. |
+| Protocol-relative URLs rejected | **OK.** `//example.com/a.jpg` is rejected. |
+| Canonical product id (`packages/shared/src/wishlist.ts:9-13`) | **OK.** Accepted: `"1"`, `"5"`, `"9007199254740991"` (parsed to the number). Rejected: `"0"`, `"05"`, `"+5"`, `"-5"`, `" 5 "`, `"5\n"`, `"5\r"`, `"1e3"`, `"0x10"`, `"5.0"`, `""`, Arabic-Indic and full-width digits, `"9007199254740992"`, `"99999999999999999999"`, and non-string inputs (`5`, `null`). |
+| CI `permissions: contents: read` (`.github/workflows/ci.yml:9-10`) | **OK.** Set on the only job. No secrets, no remote-code downloads. |
+| `.prettierignore` | **OK.** Only excludes build output, the lockfile, tsbuildinfo, coverage and the verbatim logs. |
+
+The other changes (tsconfig, `package.json` scripts, ESLint Node globals, the quote change in the agent files, log and spec docs) have no security impact. The diff adds no dependencies and no lockfile changes.
+
+#### Findings
+
+| Severity | File:line | Issue | Recommendation |
+| --- | --- | --- | --- |
+| nit | `packages/shared/src/product.ts:11` | `z.url()` parses with WHATWG `URL`, which strips leading C0 control characters and tabs/newlines, so some non-canonical strings pass and are kept as-is: `"\u0000https://e.com"`, `"https\t://e.com"`, `"https://e.com/\u0000"`, `https:e.com`, `https:/e.com`. Browsers parse these the same way, so the result is still an http(s) URL; this does not bypass the scheme check, and the data comes from the trusted local product file. Values like `https://e.com/"onerror="…` are only safe while rendered as an attribute (React `src`). | Optional hardening: add `.regex(/^https?:\/\/[^\s\u0000-\u001f]+$/i)`, or `z.url({ protocol: /^https?$/i, normalize: true })`. Keep rendering images only through `src` / MUI props. |
+
+**No blocker, major or minor findings.** Security verdict: ready to commit: yes.
+
+### Quality re-audit (uncommitted diff only)
+
+#### Checks (run from the repo root)
+
+- `pnpm format:check`: pass.
+- `pnpm lint`: pass. It ran on shared, backend and frontend, then on `eslint.config.mjs`, with 0 warnings.
+- `pnpm typecheck`: pass. Shared now checks `tsconfig.json`, `tsconfig.esm.json` and `tsconfig.cjs.json`.
+- `pnpm test`: pass. 92 shared, 7 backend and 2 frontend tests.
+- `pnpm build`: pass with no warnings. `dist/esm` still contains the `.js`/`.d.ts`/maps and the `{ "type": "module" }` marker.
+
+#### Amendment coverage
+
+| Amendment | Status |
+| --- | --- |
+| Image limited to http(s), case-insensitive, protocol-relative URLs rejected | Done (`z.url({ protocol: /^https?$/i })`), covered by tests |
+| Canonical id, safe-integer bound, `"5\n"` rejected | Done (regex → `transform(Number)` → `refine(Number.isSafeInteger)`), covered by tests |
+| CI `permissions: contents: read` | Done (job level) |
+| Shared typecheck covers ESM and CJS | Done |
+| `tsconfig.esm.json` extends `tsconfig.json` without repeating options | Done. Build output unchanged. |
+| `module` field removed | Done |
+| Lint covers `scripts/*.mjs` and config files | **Partly done.** Covered: shared `scripts/*.mjs`, shared `vitest.config.ts`, root `eslint.config.mjs`. Not linted: `apps/backend/vitest.config.ts`, `apps/frontend/vite.config.ts`, `apps/frontend/vitest.config.ts` (they lint clean by hand). |
+| `prettier .` with `.prettierignore` | Done. `*.tsbuildinfo` added and recorded as a deviation. |
+
+#### Test integrity
+
+`git diff HEAD --stat` on the test globs is empty. No `.skip`/`.only`/`.todo` added, no test config changed.
+
+#### Findings
+
+| Severity | File:line | Issue | Recommendation |
+| --- | --- | --- | --- |
+| minor | apps/backend/package.json:12, apps/frontend/package.json:47 | Lint does not cover the app config files (`apps/backend/vitest.config.ts`, `apps/frontend/vite.config.ts`, `apps/frontend/vitest.config.ts`). `progress.md` and `decisions.md` call the item done without recording the gap. | Add `"*.ts"` to the backend and frontend lint scripts with Node globals for those files, or record the narrower scope as a deviation. |
+| minor | eslint.config.mjs:25 | `packages/shared/**/*.{mjs,ts}` gives Node globals to `packages/shared/src/**` too, which is isomorphic code consumed by the frontend. | Narrow to `['packages/shared/scripts/**/*.mjs', 'packages/shared/*.ts']`. |
+| minor | packages/shared/src/wishlist.ts:9-13 | `regex` and `refine` have no custom messages; clients get `"Invalid string: must match pattern /^[1-9]\d*$/"` (exposes the regex) or `"Invalid input"` through `ApiError.details`. | Add messages, e.g. `'Must be a positive integer'` and `'Must be a safe integer'`. |
+| nit | packages/shared/src/product.ts:11 | Scheme failure only says `"Invalid URL"`. | Optional: `error: 'Image must be an http(s) URL'`. |
+| nit | .claude/specs/01-foundation/decisions.md:70 | Lint decision does not mention the uncovered app config files. | Update when the first finding is resolved. |
+
+No blocker or major findings.
+
+### Merged findings
+
+| # | Severity | Source | File:line | Issue | Recommendation |
+| --- | --- | --- | --- | --- | --- |
+| R-1 | minor | quality | apps/backend/package.json:12, apps/frontend/package.json:47 | Lint amendment only partly met: app config files (`vite.config.ts`, `vitest.config.ts`) are not linted; step docs do not record the gap. | Extend backend/frontend lint globs to `*.ts` with Node globals, or record as a deviation. |
+| R-2 | minor | quality | eslint.config.mjs:25 | Node globals block also covers isomorphic `packages/shared/src/**`. | Narrow the glob to shared scripts and root config files. |
+| R-3 | minor | quality | packages/shared/src/wishlist.ts:9-13 | Product id errors expose the regex or say only "Invalid input" in `ApiError.details`. | Add user-facing messages to `regex` and `refine`. |
+| R-4 | nit | security | packages/shared/src/product.ts:11 | Non-canonical http(s) URLs (leading control chars, embedded tab, `https:e.com`) pass and are stored as-is; no scheme bypass. | Optional: `normalize: true` or a stricter regex. |
+| R-5 | nit | quality | packages/shared/src/product.ts:11 | Scheme failure message is the generic "Invalid URL". | Optional custom error message. |
+| R-6 | nit | quality | .claude/specs/01-foundation/decisions.md:70 | Lint decision omits the app config gap. | Update with R-1. |
+
+No blocker or major findings. All five root checks green with no warnings; no test file changed.
+
+**Ready to commit: yes**
+
+The minor findings (R-1 to R-3) do not block the commit under the definition of done. They should be fixed in a follow-up fix round or recorded in `debt.md`.

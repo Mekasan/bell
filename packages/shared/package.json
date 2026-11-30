@@ -4,7 +4,6 @@
   "private": true,
   "sideEffects": false,
   "main": "./dist/cjs/index.js",
-  "module": "./dist/esm/index.js",
   "types": "./dist/cjs/index.d.ts",
   "exports": {
     ".": {
@@ -24,9 +23,9 @@
   "scripts": {
     "build": "tsc -b tsconfig.build.json && node scripts/write-esm-marker.mjs",
     "dev": "node scripts/write-esm-marker.mjs && tsc -b tsconfig.build.json --watch --preserveWatchOutput",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.esm.json && tsc --noEmit -p tsconfig.cjs.json",
     "test": "vitest run",
-    "lint": "eslint \"src/**/*.ts\""
+    "lint": "eslint \"src/**/*.ts\" \"scripts/*.mjs\" \"*.ts\""
   },
   "dependencies": {
     "zod": "^4.3.6"
