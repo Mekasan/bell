@@ -515,3 +515,30 @@ Phase: audit fixes for step 03-frontend — implementation.
 
 Do not commit. Report: files changed, check results, the final-check findings and verdict, and the exact git commands to commit. Then stop.
 ```
+
+### Step 04 — README
+
+```text
+Phase: step 04 — README and closing documentation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 04 — README` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Bookkeeping: append to .claude/specs/03-frontend/debt.md the open final-check findings, each with a one-line follow-up: visually hidden text sx values; rollback order for a product no longer in the cache; production advisories in express/multer dependencies (proxy-addr, multer, body-parser, qs) — run `pnpm audit --prod` and upgrade Nest/Express when patched versions are available; a wishlist load failure on /wishlist notifies later on another page; duplicate accessible name on the loading region; `reportError` shadows `window.reportError`; a request cancelled while reading the body is reported as INVALID_RESPONSE; only one trailing slash is stripped from VITE_API_URL; the old zod 4.3.6 stays in the lockfile through a dev-only lint plugin.
+3. Create .claude/specs/04-readme/ with plan.md (this prompt's requirements), progress.md, decisions.md, debt.md.
+4. Rewrite README.md for a reviewer. Plain, factual English, first person where it is about my choices. Sections, in order:
+   - Overview: what the app does; core features and the four extensions implemented (wishlist page, remove, search, duplicate prevention).
+   - Quick start: prerequisites (Node >=22.22.0 — React Router 8 needs it; pnpm via `corepack enable`), install, `pnpm dev`, URLs, and every root script. Note that `pnpm test` / `pnpm typecheck` build the shared package first, so run app scripts from the root on a clean clone.
+   - Configuration: env variables of both apps with defaults, from the `.env.example` files.
+   - API: the endpoint table with status codes, and the error shape with one example.
+   - Architecture: the folder tree with one line per area and why — shared zod contracts used by both apps (dual ESM/CJS build because Nest is CommonJS and Vite is ESM), backend feature modules with a repository interface, frontend app/features/shared.
+   - Key decisions and trade-offs: server-side filtering; `{ items }` envelope; 409 on duplicate vs an idempotent PUT; optimistic updates with per-item rollback and the no-rollback rule for "already in the desired state"; serialised wishlist mutations; unified error format with fixed user-facing messages; request-body error handling and helmet; direct backend URL with CORS instead of a Vite proxy; why there is no virtualization or pagination for 10 items. Link to .claude/specs/*/decisions.md for details.
+   - Assumptions: single global in-memory wishlist; USD prices; the `image` field exists in the data although the brief does not list it; an unknown product type is a 400; new product types need a schema change.
+   - Testing: the spec → tests → code workflow; what is covered (shared schemas, backend unit and HTTP tests, frontend HTTP layer, hooks, pages); test counts from the current run; tests were checked against deliberately broken implementations during the tests phases.
+   - What I would improve with more time: rate limiting (@nestjs/throttler); HTTP caching for the catalog (ETag/Cache-Control), and a server cache only once a database exists; persistence behind WishlistRepository and a per-user wishlist with auth; pagination and virtualization for a large catalog; Playwright with axe in CI; Content-Security-Policy; OpenAPI generated from the zod schemas; prices in minor units; pinning CI actions by SHA; shared Nest app options for main.ts and tests; mutation testing on the frontend. Link to the debt.md files.
+   - How I worked with AI: two or three sentences and a link to PROMPTS.md (which holds the decisions I made, the AI contributions I accepted, and every prompt) and to .claude/ (agents, skills, specs). Do not repeat PROMPTS.md content.
+   - Time spent: derive from git commit timestamps (first to last commit, plus a note that planning happened before the first commit); state it as approximate and explain in one sentence why it exceeds the suggested hour: I used my regular spec-driven, audited pipeline because the task asks how I work with AI.
+   Keep a short "Original brief" section at the end summarising the challenge in two or three lines.
+5. Verify the README as a reviewer would: clone the repository into a temporary directory (`git clone` of the local repo at HEAD plus the uncommitted README via a temporary copy is fine), follow the Quick start literally — install, test, build, start `pnpm dev`, request the frontend and `GET /api/products`, stop it — and fix any instruction that does not work. Remove the temporary directory.
+6. Run format:check from the repo root.
+
+Do not commit. Report: README section list, the verification result step by step, the computed time spent, and the exact git commands to commit. Then stop.
+```
