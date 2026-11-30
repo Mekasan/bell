@@ -8,7 +8,7 @@ export const AddToWishlistSchema = z.strictObject(
     error: (issue) =>
       issue.code === 'unrecognized_keys'
         ? ValidationMessage.unknownField
-        : 'Must be a JSON object',
+        : ValidationMessage.jsonObject,
   },
 );
 export type AddToWishlist = z.infer<typeof AddToWishlistSchema>;

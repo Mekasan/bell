@@ -68,6 +68,7 @@ Decisions given by the implement prompt, recorded before delegating.
   - Options: recognise the body-parser error in `ApiExceptionFilter` (only possible by matching the parser's message text, which is fragile); an Express error middleware in `configureApp`, placed right after an explicit `app.useBodyParser('json')`.
   - Choice: the error middleware. It checks `type === 'entity.parse.failed'`, answers 400 `VALIDATION_ERROR` `Request body is not valid JSON` through `malformedJson()` and `toApiError()`, and passes every other error on with `next(error)`.
   - Reason: the original error type is already lost when the filter runs, so the middleware is the only place that sees it reliably. The filter keeps mapping a plain `BadRequestException` to `Request validation failed`.
+  - Superseded by AC-18: the message is now `Request body must be a JSON object`.
 
 - **Client-facing messages live in `@catalog/shared`.**
   - Context: task 1 needs messages on the shared schemas, and the "Required" text must differ from the "invalid value" text for the same field.
@@ -111,3 +112,23 @@ Decisions given by the audit-fixes prompt (spec and tests phase).
 - **AC-7 test reopened.**
   - Context: AC-18 replaces the malformed-JSON message from AC-7.
   - Choice: the tests phase is explicitly reopened by the prompt for that one assertion; no other existing test is changed.
+
+## Audit fixes — implement phase
+
+- **Body errors detected in one Express error middleware.**
+  - Context: Nest rewrites body-parser errors into a plain `BadRequestException` before filters run.
+  - Options: match message text in the filter; middleware after the parser.
+  - Choice: `respondToBodyError` (`common/request-body-error.ts`) right after `useBodyParser('json')`. Any error with a 4xx numeric `status` is a body error (body-parser errors carry `type`; a zlib error from a corrupt gzip body has `status: 400` but no `type`, so `type` is not required). Mapping by `type`: `entity.parse.failed` → 400 `Request body must be a JSON object`; `entity.too.large` → 413; `charset.unsupported` / `encoding.unsupported` → 415; anything else → 400 `Request body could not be read`. Non-matching errors go on with `next(error)`. Logged with `Logger.warn` as `<status> <message>`, never an Error or stack.
+  - Reason: the original type is gone by the time the filter runs. `null`, `"x"` and `3` are rejected by body-parser's strict mode as parse failures, so they share the malformed-JSON path.
+
+- **Helmet first, defaults.**
+  - Choice: `helmet@^8.3.0` with default options, `app.use(helmet())` as the first call in `configureApp`, so even body-error responses carry the headers; it also removes `x-powered-by`.
+  - Reason: defaults are the maintained baseline; the API serves JSON only, so no option needs tuning.
+
+- **`ErrorMessage` constants.** Fixed client messages for errors raised outside the shared schemas live in `ErrorMessage` (`common/app.exception.ts`); shared-schema texts moved into `ValidationMessage` (new keys `jsonObject`, `nameText`, `nameEmpty`, `priceNumber`, `priceNegative`, `singleValue`; wording unchanged).
+
+- **`tsconfig.build.json` excludes `src/test-utils`** (AC-20); `tsc --noEmit` still type-checks it through `tsconfig.json`.
+
+- **Stored products are frozen with `Object.freeze`** (shallow; a `Product` has only primitive fields).
+
+- **Test defect found (blocker, not changed).** `AC-16: a gzip body that inflates beyond 100 kb is a 413` sends a gzip `Buffer` with `Content-Type: application/json` through supertest. superagent JSON-serialises the Buffer (`{"type":"Buffer","data":[...]}`, 411 bytes, verified), so the server sees non-gzip bytes with `Content-Encoding: gzip` and the correct answer is 400 `Request body could not be read` (zlib "incorrect header check"). The test can only pass if corrupt gzip were answered 413, which contradicts the corrupt-gzip test and AC-16. A real gzip bomb (191 bytes on the wire, 110 kb inflated, sent with curl) correctly returns 413. The test needs to send the buffer in a way superagent does not serialise (for example `.set('Content-Type', 'application/octet-stream')` is not possible because the JSON parser would skip it; use `.serialize((b) => b)` or `http.request`).

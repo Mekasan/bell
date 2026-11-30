@@ -374,3 +374,16 @@ Phase: audit fixes for step 02-backend — spec amendment and tests.
 
 Do not commit. Finish with the exact git commands to commit, using explicit paths. Then stop.
 ```
+
+### Step 02 — Audit fixes: implementation
+
+```text
+Phase: audit fixes for step 02-backend — implementation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 02 — Audit fixes: implementation` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. In .claude/specs/02-backend/decisions.md, append under the older malformed-JSON entry (do not rewrite it): "Superseded by AC-18: the message is now `Request body must be a JSON object`."
+3. Delegate to the implementer subagent: implement everything in the "Amendments from the audit" section of .claude/specs/02-backend/plan.md, including the non-behavioural fixes, until all tests pass, without modifying any test file or test-utils. Add `helmet` and apply it in configureApp before the body-error handling, so error responses also carry the security headers. Then run format:check, lint, typecheck, test and build from the repo root with no warnings, verify AC-20, and rerun the curl checks for the changed error cases.
+4. Run the security-auditor and quality-auditor subagents in parallel on the uncommitted diff. Append their reports to .claude/specs/02-backend/audit.md under `## Re-audit after fixes`, with a merged findings table and the verdict `Ready to commit: yes / no`.
+
+Do not commit. Report: files changed, check results, re-audit findings and verdict, and the exact git commands to commit. Then stop.
+```

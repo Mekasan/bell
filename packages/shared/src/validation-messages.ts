@@ -7,6 +7,12 @@ export const ValidationMessage = {
   imageUrl: 'Must be an http or https URL',
   required: 'Required',
   unknownField: 'Unknown field',
+  jsonObject: 'Must be a JSON object',
+  nameText: 'Must be text',
+  nameEmpty: 'Must not be empty',
+  priceNumber: 'Must be a number',
+  priceNegative: 'Must not be negative',
+  singleValue: 'Must be a single text value',
 } as const;
 
 /** Error customiser: a missing value reads "Required", anything else gets `message`. */

@@ -7,7 +7,7 @@ export class ProductsService {
   constructor(private readonly repository: ProductsRepository) {}
 
   findAll({ type, search }: ProductQuery): Product[] {
-    const needle = search?.trim().toLowerCase();
+    const needle = search?.toLowerCase();
     return this.repository
       .findAll()
       .filter((product) => !type || product.type === type)

@@ -11,7 +11,7 @@ export const ProductQuerySchema = z.object({
     (value) =>
       blankToUndefined(typeof value === 'string' ? value.trim() : value),
     z
-      .string({ error: 'Must be a single text value' })
+      .string({ error: ValidationMessage.singleValue })
       .max(100, ValidationMessage.searchTooLong)
       .optional(),
   ),

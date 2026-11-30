@@ -14,12 +14,12 @@ export const ProductIdSchema = z
 export const ProductSchema = z.object({
   id: ProductIdSchema,
   name: z
-    .string({ error: requiredOr('Must be text') })
-    .min(1, 'Must not be empty'),
+    .string({ error: requiredOr(ValidationMessage.nameText) })
+    .min(1, ValidationMessage.nameEmpty),
   type: ProductTypeSchema,
   price: z
-    .number({ error: requiredOr('Must be a number') })
-    .nonnegative('Must not be negative'),
+    .number({ error: requiredOr(ValidationMessage.priceNumber) })
+    .nonnegative(ValidationMessage.priceNegative),
   image: z.url({
     protocol: /^https?$/i,
     error: requiredOr(ValidationMessage.imageUrl),

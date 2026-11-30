@@ -6,8 +6,12 @@ import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import type { Env } from './config/env.schema';
 
+const BOOTSTRAP_CONTEXT = 'Bootstrap';
+
 async function bootstrap(): Promise<void> {
-  // abortOnError: false lets an invalid configuration reach the catch below.
+  // abortOnError: false makes Nest throw start-up errors (such as an invalid
+  // configuration) instead of calling process.exit, so the catch below logs
+  // them once.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     abortOnError: false,
   });
@@ -16,14 +20,17 @@ async function bootstrap(): Promise<void> {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   const port = config.get('PORT', { infer: true });
   await app.listen(port);
-  Logger.log(`Backend listening on http://localhost:${port}`, 'Bootstrap');
+  Logger.log(
+    `Backend listening on http://localhost:${port}`,
+    BOOTSTRAP_CONTEXT,
+  );
 }
 
 bootstrap().catch((error: unknown) => {
   Logger.error(
     'Backend failed to start',
     error instanceof Error ? error.stack : String(error),
-    'Bootstrap',
+    BOOTSTRAP_CONTEXT,
   );
   process.exit(1);
 });

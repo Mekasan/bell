@@ -4,7 +4,9 @@ export class ProductsRepository {
   private readonly products: Product[];
 
   constructor(rawProducts: unknown) {
-    this.products = ProductListSchema.parse(rawProducts);
+    this.products = ProductListSchema.parse(rawProducts).map((product) =>
+      Object.freeze(product),
+    );
     this.assertUniqueIds();
   }
 

@@ -8,9 +8,7 @@ import {
 } from '@nestjs/common';
 import { ErrorCode, type ApiError } from '@catalog/shared';
 import type { Response } from 'express';
-import { AppException, toApiError } from './app.exception';
-
-const INTERNAL_MESSAGE = 'Something went wrong. Please try again.';
+import { AppException, ErrorMessage, toApiError } from './app.exception';
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
@@ -18,6 +16,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
+    if (response.headersSent) return;
     const body = this.toBody(exception);
     response.status(body.statusCode).json(body);
   }
@@ -34,7 +33,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       code: ErrorCode.INTERNAL_ERROR,
-      message: INTERNAL_MESSAGE,
+      message: ErrorMessage.internal,
     };
   }
 
@@ -44,16 +43,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return {
         statusCode,
         code: ErrorCode.NOT_FOUND,
-        message: 'Route not found',
+        message: ErrorMessage.routeNotFound,
       };
     }
     return {
       statusCode,
       code: ErrorCode.VALIDATION_ERROR,
-      message:
-        statusCode === HttpStatus.BAD_REQUEST
-          ? 'Request validation failed'
-          : exception.message,
+      message: ErrorMessage.requestRejected,
     };
   }
 

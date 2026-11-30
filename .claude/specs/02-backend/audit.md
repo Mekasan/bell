@@ -185,3 +185,144 @@ Files referenced:
 - /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/packages/shared/src/wishlist.ts
 - /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/.claude/specs/02-backend/debt.md
 - /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/.claude/specs/02-backend/progress.md
+
+## Re-audit after fixes
+
+Date: 2026-11-30. Scope: the uncommitted audit-fix diff (AC-16 to AC-20 and non-behavioural fixes 1–9). Auditors: security-auditor and quality-auditor, in parallel.
+
+### Merged findings
+
+| Severity | Axis | File:line | Issue | Suggested fix |
+| -------- | ---- | --------- | ----- | ------------- |
+| blocker | quality (test) | apps/backend/src/common/request-body.e2e.spec.ts:89-93 | `pnpm test` is red: 150/151 backend. The gzip-bomb test sends a Buffer with `Content-Type: application/json`, so superagent JSON-serialises it (`{"type":"Buffer",...}`) and the server answers 400 `Request body could not be read`, which is correct for that input. Production returns 413 for a real gzip bomb (checked with curl by the implementer and both auditors). | Reopen the tests phase: send the raw bytes, e.g. `.serialize((body) => body)` or a raw `http.request`. No production change. |
+| major | security | apps/backend/src/main.ts:15-17, apps/backend/src/app.setup.ts:19-20 | Nest's default urlencoded parser is still registered (in `init()`, after `respondToBodyError`). A 200 kB or bad-charset `application/x-www-form-urlencoded` body returns 500 `INTERNAL_ERROR` with an ERROR-level stack. AC-16 is not met for non-JSON bodies. | `bodyParser: false` in `NestFactory.create` and in `src/test-utils/create-test-app.ts` (test-utils change needs the tests phase reopened), or register `useBodyParser('urlencoded')` before `respondToBodyError`. Add an e2e case. |
+| minor | quality | apps/backend/src/common/api-exception.filter.ts:19 | `headersSent` early return comes before logging, so an unexpected error after headers were sent is never logged. | Log unexpected errors first, then return when `headersSent`. |
+| minor | quality | apps/backend/src/main.ts:12-14, .claude/specs/02-backend/progress.md | Fix 2 not done: an invalid config is still logged twice with stacks (`[ExceptionHandler]` and `[Bootstrap]`). The new comment says "logs them once", and `progress.md` reports the fix as done. | Log once and make the comment and `progress.md` match. |
+| nit | quality | apps/backend/src/config/env.schema.ts:13-16,21 | Fix 5 was read as a logger-context constant; the port validation message is still repeated, and the URL message duplicates `ValidationMessage.imageUrl`. | Add one port-message constant and reuse `ValidationMessage.imageUrl`, or record the reading in `decisions.md`. |
+| nit | quality | apps/backend/nest-cli.json | No `deleteOutDir`, so a stale `dist/test-utils` would survive `pnpm build`. AC-20 currently relies on a manual `rm -rf`. | Set `"deleteOutDir": true`. |
+| nit | security, quality | apps/backend/src/common/request-body-error.ts:27-37 | `isBodyParserError` matches any 4xx `status` error reaching the middleware, not only body-parser errors. | Require a `type` or `expose`, or rename and document the assumption. |
+| nit | quality | apps/backend/src/common/request-body-error.ts:70 | The warn log has no method or path. | Log `${method} ${originalUrl} ${status} ${message}`. |
+
+Previous findings: the JSON body-error path, 4xx message exposure, `X-Powered-By`, test-utils in `dist`, the silent wishlist drop, the AC-18 message, inline schema messages, curl evidence, double trim, numeric literals and mutable products are resolved. Still open: urlencoded body errors (major, above), double config logging (minor, above) and the port message (nit, above). Already accepted as debt: the generic 404 message, the duplicated `blankToUndefined` and the synchronous repository.
+
+### Verdict
+
+Ready to commit: **no** — one blocker (failing test, test-side defect) and one major (urlencoded parser errors give 500).
+
+### Security auditor report (re-audit)
+
+Security re-audit: step 02-backend (uncommitted audit-fix diff)
+
+I read the full diff, the new file `apps/backend/src/common/request-body-error.ts`, plan.md (amendments AC-16 to AC-20 and fixes 1-9) and the previous audit.md. I also started the current `dist` build (it is newer than the sources) on port 3998 and sent it requests with curl, then stopped it. No repo files or git state were changed; probe files are in the session scratchpad only.
+
+#### Findings
+
+| Severity | File:line | Issue | Suggested fix |
+|---|---|---|---|
+| major | /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/apps/backend/src/main.ts:15-17 (and /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/apps/backend/src/app.setup.ts:19-20) | The previous major finding is only half fixed. `NestFactory.create` still uses the default `bodyParser: true`. `useBodyParser('json')` takes over only the JSON parser. Nest adds its own urlencoded parser during `init()`, which runs after `respondToBodyError`, so that handler never sees urlencoded errors. I reproduced this against the running build: **(a)** a 200 kB `application/x-www-form-urlencoded` body to `POST /api/wishlist` gets **500 INTERNAL_ERROR**; **(b)** `Content-Type: application/x-www-form-urlencoded; charset=foo` also gets 500. Both log at ERROR level with a full stack (`PayloadTooLargeError` / `UnsupportedMediaTypeError` from `urlencodedParser`). Any anonymous client can still flood the error log with stack traces and turn client mistakes into 5xx. This breaks AC-16 and checklist item 7 for any non-JSON body. The client-facing body is still generic, so nothing leaks. | The API takes JSON only, so pass `bodyParser: false` to `NestFactory.create` in `main.ts` and to `createNestApplication` in `src/test-utils/create-test-app.ts`. That way the only parser is the JSON one registered before `respondToBodyError`. The alternative is to also call `app.useBodyParser('urlencoded')` before `app.use(respondToBodyError)`. Add an e2e case for an oversized urlencoded body when the tests phase is reopened. |
+| nit | /Users/kyrylo/Downloads/Bell_IPDev_FulLStack_Takehome_Interview_Challenge/apps/backend/src/common/request-body-error.ts:28-37 | `isBodyParserError` matches any error with a 4xx `status` that reaches this middleware, not only body-parser errors. Today only helmet and cors run before it, and neither raises such errors. A middleware added earlier later on would have its 4xx error relabelled "Request body could not be read". Nothing leaks, because every message is fixed. | Optionally also require a `type` string or `expose === true`, or document the assumption next to the check. |
+
+No blockers.
+
+#### Status of previous security findings
+
+| Previous finding | Status |
+|---|---|
+| major: body-parser client errors other than malformed JSON give 500 plus a stack in the ERROR log | **Partially resolved.** Fixed for JSON: an oversized body gives 413, a bad charset or `Content-Encoding: xyz` gives 415, a corrupt gzip body gives 400, and a gzip body that inflates past the limit gives 413. All are in the `ApiError` shape and logged as a single warn line with no stack. **Still open for urlencoded bodies** (see the major finding above). |
+| minor: 4xx `HttpException` sends `exception.message` to the client | **Resolved.** The filter now always uses the fixed `ErrorMessage.requestRejected`. A malformed URI on DELETE returns 400 "Request could not be processed". |
+| nit: `X-Powered-By: Express` header | **Resolved.** helmet removes it. `X-Content-Type-Options: nosniff` and the CSP, COOP, CORP and HSTS headers are present on 200, 404 and body-error responses, because helmet is registered first. |
+| nit: `src/test-utils` compiled into `dist` | **Resolved.** It is excluded in `tsconfig.build.json`, and `dist` has no `test-utils` folder. |
+
+#### Other checks (no issues)
+
+- **Error exposure:**
+  - Every new message comes from fixed `ErrorMessage` constants. `err.message` from body-parser is never echoed.
+  - The `respondToBodyError` warn log holds only the status and a fixed text, so there is no log injection and no stack.
+  - The wishlist warn log interpolates only a validated integer id.
+  - 500 responses stay generic.
+- **Filter:** the `headersSent` guard is correct. 404 still maps to `NOT_FOUND`, and unexpected errors are logged with their stack only on the server.
+- **AC-18:** the strict JSON parser plus `malformedJson()` answers `null` with 400 "Request body must be a JSON object", with no parser text.
+- **CORS:** unchanged. A preflight from a foreign origin gets no `Access-Control-Allow-Origin`, and credentials are not enabled.
+- **New dependency helmet@8.3.0:**
+  - Justified by AC-19.
+  - Well-known: repository github.com/helmetjs/helmet.
+  - Resolved from the default registry with a sha512 integrity hash. There is no `.npmrc` and no tarball URL.
+  - No install or lifecycle scripts and no dependencies (`helmet@8.3.0: {}` in the lockfile).
+- **Secrets and env:** no `process.env` reads were added. No CI or frontend changes in this diff.
+- **Known gzip-inflate test failure:** the production side is fine. A real gzip body that inflates to 200 kB returns 413 `VALIDATION_ERROR` "Request body is too large" with a warn log, so this is only a test defect.
+
+#### Summary
+
+The audit fixes resolve the earlier minor and nit security findings, and the JSON request-body error path is solid. Helmet is registered before the body-error handler, and messages and logs expose nothing. The step is not ready to close: Nest's default urlencoded parser is still registered after `respondToBodyError`, so oversized or bad-charset form bodies still return 500 with an ERROR-level stack trace. Disabling Nest's default parsers (`bodyParser: false`) in `main.ts` and the test app factory fixes it.
+
+### Quality auditor report (re-audit)
+
+#### Checks (run from the repo root)
+- `pnpm format:check`: passes.
+- `pnpm lint`: passes, no warnings.
+- `pnpm typecheck`: passes.
+- `pnpm test`: **fails**. shared 148/148, frontend 2/2, backend 150/151 (18 files). The only failure is `request-body.e2e.spec.ts > AC-16: a gzip body that inflates beyond 100 kb is a 413 VALIDATION_ERROR` (expected 413, got 400).
+- `pnpm build`: passes, no warnings.
+- **AC-20:** met. After the build, `find apps/backend/dist -path '*test-utils*'` and `grep -rl test-utils apps/backend/dist` both return nothing.
+- **Test integrity:** clean. `git diff HEAD --stat` over spec, test, test-utils, setup, test-ids, vitest and eslint config paths shows no changes. The only untracked file is `apps/backend/src/common/request-body-error.ts`. There is no `.skip`, `.only` or `.todo`.
+
+#### The failing gzip test: diagnosis confirmed
+I sent the same gzip Buffer through supertest to a plain `http` server that records the raw bytes:
+- **With `Content-Type: application/json`:** the server received 473 bytes starting `{"type":"Buffer","data":[31,139,8,...`, with no gzip magic bytes. superagent runs every non-string body through the serializer for the Content-Type, which is `JSON.stringify` here.
+- **With `application/octet-stream`:** the server received the real 177 gzip bytes, starting `1f 8b`.
+
+So the server gets `Content-Encoding: gzip` with bytes that are not gzip, and 400 `Request body could not be read` is the correct answer. A 413 here would contradict the corrupt-gzip test.
+
+The production code is correct for this case. Against the built server (`PORT=3997 node dist/main.js`), a real gzip body sent with `curl --data-binary` returned 413 `{"statusCode":413,"code":"VALIDATION_ERROR","message":"Request body is too large"}`. It carried `X-Content-Type-Options: nosniff` and the log line was `WARN [RequestBody] 413 Request body is too large`, with no stack.
+
+The test fix belongs to a reopened tests phase: add `.serialize((body) => body)` to that request, or send it with raw `http.request`.
+
+Other runtime probes all match AC-16 to AC-19:
+
+| Request | Response |
+|---|---|
+| `null` body, or malformed JSON | 400 `Request body must be a JSON object` |
+| `charset=utf-99` | 415 |
+| Plain body over 100 kb | 413 |
+| Bad URI escape (`%E0%A4%A`) | 400 `Request could not be processed` |
+| `text/plain` body | 400 zod `Must be a JSON object` |
+
+Every one of these was logged at warn level with no stack.
+
+#### Findings
+
+| Severity | File:line | Issue | Suggested fix |
+|---|---|---|---|
+| minor | apps/backend/src/common/api-exception.filter.ts:19 | `if (response.headersSent) return;` runs before `toBody`/`logUnexpected`. If an unexpected error happens after headers were sent, it is never logged, which breaks CLAUDE.md "errors never fail silently". The earlier audit asked for "return early (after logging)". | Log the error first (e.g. call `logUnexpected` when it is not an `AppException` or a 4xx `HttpException`), then return if `headersSent`. |
+| minor | apps/backend/src/main.ts:12-14 | Fix 2 is not done, and the new comment is still wrong. It says the catch "logs them once", but `PORT=abc node dist/main.js` still logs the config error twice, each time with a full stack: `ERROR [ExceptionHandler] Error: Invalid environment configuration…` and then `ERROR [Bootstrap] Backend failed to start` (exit 1). `progress.md` reports this fix as done. | Make it log once: for example, log only the message in the catch, or don't log again when Nest's handler already has. Then write a comment that matches what happens, and correct `progress.md`. |
+| nit | apps/backend/src/config/env.schema.ts:13-16,21 | The earlier nit (the port message repeated four times, and the URL message copied from `ValidationMessage.imageUrl`) is still open. Fix 5 was read as the `Bootstrap` logger context (`BOOTSTRAP_CONTEXT`). | Add a `PORT_MESSAGE` constant and reuse `ValidationMessage.imageUrl`. Or record in `decisions.md` that fix 5 was read differently. |
+| nit | apps/backend/nest-cli.json | There is no `"deleteOutDir": true`, and `nest build` does not clean `dist`. AC-20 holds only because `progress.md` documents `rm -rf apps/backend/dist` before building. An old `dist/test-utils` would survive an ordinary `pnpm build`. | Add `"deleteOutDir": true` under `compilerOptions` in `nest-cli.json`. |
+| nit | apps/backend/src/common/request-body-error.ts:27-36 | `isBodyParserError` accepts any error with a 4xx numeric `status` that reaches this middleware, not just body-parser ones. That is fine now, since only the parser runs before it, and `decisions.md` explains it. But the name says more than the check does. | Rename it to something like `isClientRequestError`, or note the assumption in the JSDoc. |
+| nit | apps/backend/src/common/request-body-error.ts:70 | The warn log has no method or path, so a rejected body cannot be traced to its route. | Log ``${request.method} ${request.originalUrl} ${statusCode} ${message}``. The request argument is currently `_request`. |
+
+#### Status of the earlier quality and merged findings
+
+| # | Earlier finding | Status |
+|---|---|---|
+| 1 | major: body-parser client errors returned 500 | **resolved** (413/415/400, warn log with no stack, checked at runtime) |
+| 2 | minor: 4xx `exception.message` reached the client | **resolved** (fixed `Request could not be processed`) |
+| 3 | minor: every 404 `HttpException` gave "Route not found" | **accepted as debt** (`debt.md`) |
+| 4 | minor: `WishlistService.list()` dropped ids silently | **resolved** (warns, invariant documented) |
+| 5 | minor: `null`/`"x"`/`3` called "not valid JSON" | **resolved** (AC-18 message) |
+| 6 | minor: `abortOnError` comment wrong, config logged twice | **open** (see the main.ts finding above) |
+| 7 | minor: inline messages in shared schemas | **resolved** (moved into `ValidationMessage`) |
+| 8 | minor: AC-15 curl evidence missing from `progress.md` | **resolved** |
+| 9 | nit: `X-Powered-By` header | **resolved** (helmet) |
+| 10 | nit: test-utils compiled into dist | **resolved** (fragile without `deleteOutDir`, see nit above) |
+| 11 | nit: port message repeated in `env.schema.ts` | **open** |
+| 12 | nit: `blankToUndefined` exists twice | **accepted as debt** |
+| 13 | nit: search trimmed twice | **resolved** |
+| 14 | nit: numeric status literals | **resolved** (`HttpStatus.*`) |
+| 15 | nit: stored products could be mutated | **resolved** (`Object.freeze`) |
+| 16 | nit: no `headersSent` guard | **resolved**, but it now skips logging (minor finding above) |
+| 17 | nit: synchronous repository | **accepted as debt** |
+
+The rest of the checklist found nothing. There is no `any`, `@ts-ignore`, `as unknown as`, `!` or `console.log`, and no empty `catch`. The `helmet` dependency is justified in the spec. MUI and accessibility don't apply, since this step has no frontend code.
+
+#### Summary
+Format, lint, typecheck and build pass and AC-20 is met. `pnpm test` fails only on the gzip test, which builds its request wrongly; the production code answers a real gzip bomb with 413. Two minor findings remain: an unexpected error after headers are sent is not logged, and the config error is still logged twice under a comment that says it is logged once. Before the step can close, the gzip test needs fixing in a reopened tests phase.

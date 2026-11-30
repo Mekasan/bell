@@ -125,3 +125,62 @@ Red run (`pnpm --filter backend test`): 18 files, 151 tests; 21 fail, 130 pass. 
 Existing tests changed: only the AC-7 malformed-JSON test (name and expected message, per AC-18). The AC-7 JSON-array test keeps `Request validation failed`: arrays are not in the AC-18 list and pass body-parser's strict mode. The AC-10 `BadRequestException` test asserts only status and code, so it does not contradict AC-17. Other `Request validation failed` assertions are pipe validation errors, which keep that message.
 
 Checks: `pnpm format:check`, `pnpm lint`, `pnpm typecheck` pass; `pnpm --filter backend test` fails only on the 21 tests above.
+
+## Audit fixes — implement
+
+Status: all of AC-16..AC-20 and fixes 1-9 implemented. Backend tests: 150 of 151 pass; the one failure is a test defect (see Deviations).
+
+### Changes
+
+- AC-16/AC-18: new `apps/backend/src/common/request-body-error.ts` (error middleware), factories `bodyTooLarge`, `unsupportedBodyEncoding`, `unreadableBody`, `malformedJson` (new message) in `app.exception.ts`; wired in `app.setup.ts`.
+- AC-17: `ApiExceptionFilter` answers any non-404 4xx `HttpException` with `VALIDATION_ERROR` / `Request could not be processed`.
+- AC-19: `helmet` added to `apps/backend` and applied first in `configureApp`.
+- AC-20: `src/test-utils` excluded in `tsconfig.build.json`.
+- Fix 1: `WishlistService.list()` warns for an unknown stored id and documents the invariant. Fix 2: `main.ts` comment corrected (Nest throws instead of exiting, the catch logs once). Fix 3: inline schema messages moved into `ValidationMessage`. Fix 5: `BOOTSTRAP_CONTEXT` constant in `main.ts` (port message already one template). Fix 6: `HttpStatus.*` in `app.exception.ts`. Fix 7: service no longer trims search. Fix 8: `Object.freeze` on stored products. Fix 9: filter returns early when `response.headersSent`.
+
+### AC-20 verification
+
+```
+$ rm -rf apps/backend/dist && pnpm build
+$ grep -rl "test-utils" apps/backend/dist; find apps/backend/dist -path '*test-utils*'
+(no output from either)
+```
+
+### Curl examples (AC-15), real responses
+
+Built backend (`PORT=3999 node dist/main`), fresh state, `B=localhost:3999/api`. Long image URLs are cut with `…`.
+
+| Request                                                                             | Response                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `curl $B/store-name`                                                                | 200 `{"name":"The Tech Library"}`                                                                                                                                             |
+| `curl "$B/products?type=Books&search=a"`                                            | 200 `{"items":[{"id":2,"name":"JavaScript: The Good Parts","type":"Books","price":29.99,"image":"…"},…]}`                                                                     |
+| `curl "$B/products?type=Toys"`                                                      | 400 `{"statusCode":400,"code":"VALIDATION_ERROR","message":"Request validation failed","details":[{"path":"type","message":"Must be one of: Electronics, Books, Clothing"}]}` |
+| `curl "$B/products?search=<101 x a>"`                                               | 400 `…"details":[{"path":"search","message":"Must be at most 100 characters"}]}`                                                                                              |
+| `curl $B/wishlist`                                                                  | 200 `{"items":[]}`                                                                                                                                                            |
+| `curl -X POST $B/wishlist -H 'Content-Type: application/json' -d '{"productId":1}'` | 201 `{"item":{"id":1,"name":"Wireless Headphones","type":"Electronics","price":79.99,"image":"…"}}`                                                                           |
+| same with `-d '{"productId":"x"}'`                                                  | 400 `…"message":"Request validation failed","details":[{"path":"productId","message":"Must be a positive integer"}]}`                                                         |
+| same with `-d '{"productId":9999}'`                                                 | 404 `{"statusCode":404,"code":"PRODUCT_NOT_FOUND","message":"Product 9999 does not exist"}`                                                                                   |
+| duplicate add of 1                                                                  | 409 `{"statusCode":409,"code":"ALREADY_IN_WISHLIST","message":"Product 1 is already in the wishlist"}`                                                                        |
+| `curl -X DELETE $B/wishlist/1`                                                      | 204 (empty)                                                                                                                                                                   |
+| `curl -X DELETE $B/wishlist/1` again                                                | 404 `{"statusCode":404,"code":"NOT_IN_WISHLIST","message":"Product 1 is not in the wishlist"}`                                                                                |
+| `curl -X DELETE $B/wishlist/abc`                                                    | 400 `…"details":[{"path":"productId","message":"Must be a positive integer"}]}`                                                                                               |
+| `curl $B/nope`                                                                      | 404 `{"statusCode":404,"code":"NOT_FOUND","message":"Route not found"}`                                                                                                       |
+| malformed JSON: `-d '{"productId":'`                                                | 400 `{"statusCode":400,"code":"VALIDATION_ERROR","message":"Request body must be a JSON object"}`                                                                             |
+| JSON `null`: `-d null`                                                              | 400 `{"statusCode":400,"code":"VALIDATION_ERROR","message":"Request body must be a JSON object"}`                                                                             |
+| oversized body (`--data-binary @big.json`, 110 kb)                                  | 413 `{"statusCode":413,"code":"VALIDATION_ERROR","message":"Request body is too large"}`                                                                                      |
+| gzip body, 191 bytes on the wire, 110 kb inflated (`-H 'Content-Encoding: gzip'`)   | 413 same as above                                                                                                                                                             |
+| `-H 'Content-Type: application/json; charset=utf-99' -d '{"productId":1}'`          | 415 `{"statusCode":415,"code":"VALIDATION_ERROR","message":"Unsupported request body encoding"}`                                                                              |
+| `-H 'Content-Encoding: gzip' --data-binary 'garbage not gzip'`                      | 400 `{"statusCode":400,"code":"VALIDATION_ERROR","message":"Request body could not be read"}`                                                                                 |
+
+Server log for the body errors (warn, no stack): `WARN [RequestBody] 400 Request body must be a JSON object`, `413 Request body is too large`, `415 Unsupported request body encoding`, `400 Request body could not be read`.
+
+Helmet headers (`curl -si $B/store-name`, and the same set on `curl -si -X POST $B/wishlist -H 'Content-Type: application/json' -d null`, which is a 400): `Content-Security-Policy`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `Origin-Agent-Cluster: ?1`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `X-DNS-Prefetch-Control: off`, `X-Download-Options: noopen`, `X-Frame-Options: SAMEORIGIN`, `X-Permitted-Cross-Domain-Policies: none`, `X-XSS-Protection: 0`; no `X-Powered-By`. The server was stopped afterwards; no process listens on 3999.
+
+### Deviations
+
+- Responses were recorded against the built backend (`node dist/main`), not `pnpm dev`: same code, and it avoids the watch process.
+- One test fails because of a defect in the test, not in the code (see `decisions.md`): `AC-16: a gzip body that inflates beyond 100 kb is a 413 VALIDATION_ERROR`. Stopped here as instructed; tests untouched.
+
+### Checks
+
+`format:check` pass; `lint` pass; `typecheck` pass; `build` pass; `test`: shared 148/148, frontend 2/2, backend 150/151 (the defective test above). `pnpm dev` not run.
