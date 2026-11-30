@@ -1,0 +1,118 @@
+# 03-frontend — decisions
+
+Decisions taken during this step: context, options considered, choice, reason.
+
+## Tests phase: dependencies
+
+- **Versions (latest stable majors, caret on the resolved version).**
+  - `apps/frontend` dependencies: `@tanstack/react-query@^5.108.4`, `react-router@^8.5.3`, `@mui/icons-material@^9.6.0`.
+  - `apps/frontend` devDependencies: `@testing-library/user-event@^14.6.13`.
+  - Reason: TanStack Query v5 is still the latest major. React Router's `latest` tag is v8 (v7 is on `version-7`), so the v8 notes were read (below).
+
+- **Peer ranges raised within the same major.**
+  - Context: `@mui/icons-material@9.6.0` peers on `@mui/material@^9.6.0` (installed 9.0.0); `react-router@8` peers on `react`/`react-dom` `>=19.2.7` (installed 19.2.5). Both produced unmet-peer warnings.
+  - Options: install older icon/router versions to match; raise the existing ranges within their majors.
+  - Choice: `@mui/material@^9.6.0`, `react@^19.3.1`, `react-dom@^19.3.1`.
+  - Reason: same majors, no API change expected; the definition of done forbids unexplained install warnings. The remaining install warnings are pre-existing (`eslint-plugin-react-hooks` peer on ESLint 10 — step 01 debt; deprecated `node-abort-controller` via `@nestjs/cli` in the backend).
+
+- **React Router v8 vs v7 — differences that matter here** (from `react-router/CHANGELOG.md` › v8.0.0 and the bundled `docs/`):
+  - `react-router-dom` is removed: `RouterProvider` comes from `react-router/dom`; everything else (`createBrowserRouter`, `createMemoryRouter`, `Link`, `NavLink`, `useSearchParams`, `RouteObject`) from `react-router`.
+  - Packages are ESM-only; fine for Vite and Vitest.
+  - Minimum Node 22.22.0 (`engines`) and React 19.2.7. The local and CI Node (`.nvmrc` = `22`) satisfy it; the root `engines` field still allows `^20.19.0 || >=22.13.0` (see `debt.md`).
+  - `hasErrorBoundary` is no longer accepted on `RouteObject`; use `errorElement` / `ErrorBoundary`.
+  - Middleware always on; `context` in loaders/actions is a `RouterContextProvider`. Not used: this step has no loaders or actions (data via TanStack Query).
+  - `meta` `data` → `loaderData`; trailing-slash data requests and pass-through requests are now default. Framework-mode only; not used.
+  - Data-mode `createMemoryRouter(routes, { initialEntries })` + `RouterProvider` is unchanged, so `routes` can serve both the browser router and tests as the plan requires.
+
+## Contract chosen by tests
+
+The plan leaves the following details open; the tests pin them. In each case the simplest option consistent with the plan was chosen.
+
+### Module shapes
+
+- **`parseEnv(raw)`** returns an object with the key `VITE_API_URL` (the parsed string). It throws an `Error` whose message contains `VITE_API_URL`. The test environment does not rely on `env` itself: every HTTP-level test mocks `src/shared/config/env.ts` as `{ env: { VITE_API_URL: 'http://api.test/api' } }`, so a local `.env` cannot change the results. The HTTP layer must therefore read the base URL from `env` in that module.
+- **`ApiError`**
+  - Constructor: `new ApiError({ status, code, message, details? })`, extending `Error`.
+  - Readable properties: `status`, `code`, `message` and `details`.
+  - Client codes: `NETWORK_ERROR` and `INVALID_RESPONSE`. Their `status` is not asserted.
+- **`request(path, schema, init?)`** calls `fetch(`${VITE_API_URL}${path}`, init)`; `path` starts with `/`. The tests normalise the call: the URL may be a string, `URL` or `Request`, and headers may be an object or `Headers`. It resolves with the schema output (transforms apply).
+  - A 2xx body that is not valid JSON gives `INVALID_RESPONSE`, the same as a schema mismatch.
+  - A JSON error body that does not match `ApiErrorSchema` gives `INTERNAL_ERROR` with the response status, the same as a non-JSON body.
+- **`requestNoContent(path, init?)`** resolves to `undefined` on 2xx. Failures are handled the same way as in `request`.
+- **Feature API requests** (asserted through a stubbed `fetch`):
+
+  | Function                 | Method   | URL                    | Notes                                                                                                                            |
+  | ------------------------ | -------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+  | `fetchStoreName()`       | `GET`    | `{base}/store-name`    | Resolves with the name string.                                                                                                   |
+  | `fetchProducts(query)`   | `GET`    | `{base}/products`      | `type` and `search` go in the query string only when defined; no params for `{}`; values are URL-encoded. Resolves with `items`. |
+  | `fetchWishlist()`        | `GET`    | `{base}/wishlist`      | Resolves with `items`.                                                                                                           |
+  | `addToWishlist(id)`      | `POST`   | `{base}/wishlist`      | Header `Content-Type: application/json`, body `{"productId":id}`. Resolves with `item`.                                          |
+  | `removeFromWishlist(id)` | `DELETE` | `{base}/wishlist/{id}` | Resolves with `undefined`.                                                                                                       |
+
+  A response body that breaks the contract rejects with `INVALID_RESPONSE`.
+
+- **`useWishlist()`** returns the `useQuery` result for key `['wishlist']`. The cached data is a `Product[]`, the same shape `fetchWishlist` returns.
+- **`useWishlistIds()`** returns `Set<number>`; the Set is empty while the wishlist is loading.
+- **`useWishlistToggle()`** returns the toggle function itself (`toggle(product: Product) => void`), mirroring `useNotify()`, which returns `notify`. The function is fire-and-forget: it must not return a promise that rejects. Whether it adds or removes is decided from the current `['wishlist']` cache.
+  - Optimistic add appends the product (the tests do not depend on order).
+  - Rollback restores the exact previous array.
+  - The mutation is registered under `mutationKey: ['wishlist']`, asserted with `queryClient.isMutating({ mutationKey: ['wishlist'] })`.
+- **The API functions receive the id as their first argument.** The tests read `mock.lastCall[0]`, so the implementation may pass extra arguments (for example TanStack's mutation context) without failing them.
+- **`fetchProducts` query argument.** Tests compare it with `toEqual`, so `{ type: undefined, search: undefined }` and `{}` are equivalent. An empty search must be omitted (`undefined`), never sent as `''`. Expected requests:
+  - `/`: `[{}]`
+  - `/?type=Toys`: `[{}]` (an invalid type is never sent)
+  - `/?type=Books&search=code`: exactly `[{ type: 'Books', search: 'code' }]`, with no initial unfiltered request
+  - typing `code` on `/`: `[{}, { search: 'code' }]`, with no partial searches
+- **`useNotify()`** returns `notify({ message, severity })`, where `severity` is an MUI `AlertColor`. The notification renders as `role="alert"` with the message text. Severity is not asserted. Toggle errors use `getUserMessage(error)`. The no-notification cases check that neither the specific text nor the generic text appears; they do not require "no alert at all", so a success notification would not break them, although the plan does not ask for one.
+- **UI component props.** The plan only names the components; the tests use these props:
+
+  | Component              | Props                                                                |
+  | ---------------------- | -------------------------------------------------------------------- |
+  | `WishlistToggleButton` | `{ productName: string; inWishlist: boolean; onToggle: () => void }` |
+  | `ProductCard`          | `{ product: Product; action?: ReactNode }`                           |
+  | `PriceTag`             | `{ price: number }`                                                  |
+
+  `ProductGrid`, `LoadingGrid`, `ErrorState` and `EmptyState` are exercised only through the pages, so their props are free.
+
+- **`ErrorBoundary`** is a component that wraps `children`. It works without a router and renders the text `Something went wrong` (an element whose text is exactly that) and a button `Reload`. Clicking Reload is not asserted. The integration test triggers a render error inside the routed catalog page with a product whose `name` getter throws (a valid `Product` type, no casts). The boundary therefore has to sit inside the route tree, for example around the `Outlet` or as an `errorElement`.
+
+### DOM and accessibility contract
+
+- **Test ids.** There is a single test id: `TestIds.loadingGrid = 'loading-grid'` on the `LoadingGrid` root. Skeletons have no role.
+- **Layout.**
+  - Header: the store name is inside the `banner` landmark (`<header>`, which MUI `AppBar` renders).
+  - Nav: one `navigation` landmark containing the link `Products` (`href="/"`) and the link named `Wishlist, N items` / `Wishlist, 1 item` (`href="/wishlist"`). A count of 0 reads `Wishlist, 0 items`.
+  - Skip link:
+    - It is the first tab stop.
+    - Its `href` is `#<id>`, where `<id>` is the id of the `main` landmark.
+    - `main` has `tabindex="-1"` so it can receive focus.
+    - Focus movement on click is not asserted, because happy-dom does not implement hash focus.
+- **Catalog.**
+  - Exactly one `h1` (`Products`).
+  - Products are rendered as `listitem`s of the single `list` inside `main`, in server order. Each item has an `h2` with the name, the type as text, the formatted price, an `img` whose accessible name is the product name, and the toggle button.
+  - Filter: a `group` named `Product type` containing buttons `All`, `Electronics`, `Books` and `Clothing` in that order, with `aria-pressed` reflecting the URL.
+  - Search: `searchbox` named `Search products`.
+  - Empty state: the text `No products found` and a **button** named `Clear filters`. Clicking it clears the URL query (`{}`), empties the search box and selects `All`.
+  - Result count: an element whose text is exactly `10 products` / `1 product`, located inside an element with `aria-live="polite"` (it may be the same element).
+  - Error state: a `role="alert"` inside `main` with `getUserMessage` text, plus a `Try again` button. The raw server message is never shown.
+  - Previous results stay visible, with no loading grid, while a new filter is loading.
+- **Wishlist page.**
+  - One `h1` (`Wishlist`).
+  - Items are `listitem`s inside `main`, each with a pressed toggle.
+  - Empty state: the text `Your wishlist is empty` and a link `Browse products` (`href="/"`) inside `main`.
+  - Removing the last item shows the empty state optimistically.
+- **Not found.** One `h1` (`Page not found`) rendered inside the layout's `main`, with exactly one link inside `main` whose `href` is `/`. Its accessible name is free.
+- **Titles.** `document.title` is exactly `Products`, `Wishlist` or `Page not found`, and it updates on client-side navigation.
+
+### Test infrastructure
+
+- **Helpers.**
+  - `renderWithProviders(ui, { route?, queryClient? })` mounts `ui` as the element of a single `path: '*'` route.
+  - `renderApp({ route?, queryClient? })` mounts the real `routes`.
+  - Both use `createMemoryRouter` with `RouterProvider` from `react-router/dom`, wrapped as follows: MUI `ThemeProvider` (a local `createTheme({ cssVariables: true })`; there is no exported app theme to import) → `QueryClientProvider` → `NotificationsProvider` → router. Both return the RTL result plus `router` and `queryClient`.
+  - URL assertions read `router.state.location` through `currentSearch(router)`, which is order-independent.
+  - `createWrapper(queryClient)` is the `renderHook` wrapper (no router).
+- **Test QueryClient.** Queries use `retry: false`, `staleTime: Infinity` and `gcTime: Infinity`; mutations use `retry: false`. Every request in a test is then caused by the behaviour under test (mount, key change, explicit refetch, invalidation), not by staleness.
+- **Requests that never resolve.** "Stays in flight" is modelled with `pending()`, a promise that never settles. In the optimistic tests, every wishlist fetch after the first one is `pending()`, so the cache shows exactly what `onMutate` / `onError` left behind and a later refetch cannot mask a missing rollback.
+- **Asserting that nothing changed.** These assertions run after `flushAsyncWork()`, which runs one `setTimeout(0)` macrotask inside `act`, because TanStack Query batches observer notifications with `setTimeout(0)`. This is a flush, not a sleep.
+- **Timers.** No fake timers are used. The debounce is verified with real timers (see the "Deviations" entry in `progress.md`).

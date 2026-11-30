@@ -428,3 +428,20 @@ Phase: re-audit fixes for step 02-backend — implementation.
 
 Do not commit. Report: files changed, check results, the curl results, the final-check findings and verdict, and the exact git commands to commit. Then stop.
 ```
+
+### Step 03 — Spec and tests
+
+```text
+Phase: spec and tests for step 03-frontend.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 03 — Spec and tests` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside), except replace everything from `=== PLAN ===` to `=== END PLAN ===` with the line `[plan omitted — see .claude/specs/03-frontend/plan.md]`.
+2. Bookkeeping for step 02: append to .claude/specs/02-backend/debt.md the open final-check findings, each with a one-line follow-up: the double log of listen errors and the matching comment; the outdated "gzip-bomb test cannot pass" entry; compression-code check without `status === 400` and untested deflate/brotli paths; mark the old "any 4xx is a body error" decision as superseded; allowlisted error types that cannot occur today; an expected 4xx after headers were sent is not logged.
+3. Create .claude/specs/03-frontend/plan.md with exactly the content between `=== PLAN ===` and `=== END PLAN ===`, and progress.md, decisions.md, debt.md with the usual headings.
+4. Yourself (not a subagent), add the dependencies the tests and test-utils need, latest stable majors, and record them in decisions.md: in apps/frontend `@tanstack/react-query`, `react-router`, `@mui/icons-material` (same major as `@mui/material`), and dev `@testing-library/user-event`. If an installed major is newer than TanStack Query v5 or React Router v7, read its migration notes first and record differences.
+5. Delegate to the test-writer subagent: write tests for every acceptance criterion verified by test (AC-1 to AC-15), following the "Contract for tests" section and the testing skill. Delete the scaffold test apps/frontend/src/App.test.tsx (its replacement lives in src/app/). Each new test must fail because the behaviour or module is missing. Verify the tests against a throwaway implementation outside the repo.
+6. Relay its report: files created/deleted, AC → tests table, the failure reason per suite, contract decisions, open questions.
+
+Do not commit. Finish with the exact git commands to commit, using explicit paths. Then stop.
+
+[plan omitted — see .claude/specs/03-frontend/plan.md]
+```
