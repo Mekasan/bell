@@ -183,3 +183,33 @@ Then:
 - Run `pnpm exec prettier --check PROMPTS.md`; fix with `--write` if needed.
 - Stop and show me the rewritten section.
 ```
+
+### Step 01 — Tests
+
+```text
+Phase: tests for step 01-foundation.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 01 — Tests` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Delegate to the test-writer subagent: write the tests for .claude/specs/01-foundation/plan.md — every acceptance criterion verified by test (AC-1 to AC-8) — following its instructions and the "Contract for tests" section of the plan. No production code.
+3. When it finishes, relay its report: files created, AC → tests table, the expected failure reason of each new suite, contract decisions, open questions.
+
+Do not commit. Finish with the exact git commands for me to commit this phase, using explicit paths (never `git add -A` or `git add .`; leave out .claude/settings.local.json, .idea/, .DS_Store, *.tsbuildinfo and build output). Then stop.
+```
+
+### Step 01 — Spec amendment and tests
+
+```text
+Phase: reopen tests for step 01-foundation (spec amendment).
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 01 — Spec amendment and tests` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Amend .claude/specs/01-foundation/plan.md:
+   - In task 4, ProductQuerySchema: "an empty or whitespace-only `type` is treated as not provided (`undefined`); the 100-character limit on `search` applies after trimming."
+   - Extend AC-3 with: "an empty `type` (`?type=`) is treated as no filter; a search of 100 characters surrounded by spaces is accepted; 101 characters after trimming is rejected."
+   - In task 1, add: "Add a root `.prettierrc` with `"singleQuote": true` to match the scaffold's style, and make `format` / `format:check` cover `packages/**` as well as `apps/**`."
+   - Record both contract choices in decisions.md with the reason: consistent with blank search becoming `undefined`, and padding is not part of the user's query.
+3. Add to .claude/specs/01-foundation/debt.md: "apps/frontend/src/App.test.tsx uses `as unknown as typeof fetch`, which CLAUDE.md forbids. Fix it in step 03, where this test is rewritten."
+4. Delegate to the test-writer subagent: add tests for the amended AC-3 cases to packages/shared/src/catalog.test.ts. Verify them against a throwaway implementation outside the repo, as before, and confirm they fail in the repo only because the module is missing.
+5. Relay its report and update the AC → tests table in progress.md.
+
+Do not commit. Finish with the exact git commands for me to commit, using explicit paths. Then stop.
+```

@@ -9,6 +9,7 @@ Tooling, hygiene and the shared contract package, so every next step builds on g
 1. **Hygiene**
    - `.gitignore`: `node_modules`, `dist`, `coverage`, `*.tsbuildinfo`, `.env`, `.env.*` (but keep `.env.example`), `.DS_Store`.
    - Root `package.json` `engines.node` → `^20.19.0 || >=22.13.0` (required by ESLint 10 and Vite 8). Add `.nvmrc` with `22`.
+   - Add a root `.prettierrc` with `"singleQuote": true` to match the scaffold's style, and make `format` / `format:check` cover `packages/**` as well as `apps/**`.
 2. **Typecheck script**: a `typecheck` script in every workspace package (`tsc --noEmit`, or `tsc -b --noEmit` where project references require it) and a root `typecheck` running `pnpm -r run typecheck`. Frontend config files (`vite.config.ts`, `vitest.config.ts`) are type-checked via `tsconfig.node.json`.
 3. **Backend build hygiene**
    - Test files are excluded from the production build (for example a `tsconfig.build.json` used by `nest build`; the main `tsconfig.json` stays for typecheck and editors).
@@ -19,7 +20,7 @@ Tooling, hygiene and the shared contract package, so every next step builds on g
      - `ProductSchema = z.object({ id: z.number().int().positive(), name: z.string().min(1), type: ProductTypeSchema, price: z.number().nonnegative(), image: z.url() })`
      - `ProductListSchema = z.array(ProductSchema)`
    - `src/catalog.ts`
-     - `ProductQuerySchema`: `type` optional `ProductTypeSchema`; `search` optional string, trimmed, max 100; an empty string after trimming becomes `undefined`.
+     - `ProductQuerySchema`: `type` optional `ProductTypeSchema`; `search` optional string, trimmed, max 100; an empty string after trimming becomes `undefined`. An empty or whitespace-only `type` is treated as not provided (`undefined`); the 100-character limit on `search` applies after trimming.
      - `ProductsResponseSchema = z.object({ items: z.array(ProductSchema) })`
    - `src/wishlist.ts`
      - `AddToWishlistSchema = z.strictObject({ productId: z.number().int().positive() })`
@@ -50,20 +51,20 @@ Tooling, hygiene and the shared contract package, so every next step builds on g
 
 ## Acceptance criteria
 
-| ID    | Criterion                                                                                                                                                                               | Verified by  |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| AC-1  | `ProductTypeSchema` accepts the three types and rejects any other value, including different casing (`books`).                                                                          | test         |
-| AC-2  | `ProductSchema` rejects a non-positive or non-integer id, an empty name, a negative price and an invalid image URL.                                                                     | test         |
-| AC-3  | `ProductQuerySchema`: both fields optional; search is trimmed; whitespace-only search becomes `undefined`; search over 100 characters and an unknown type are rejected.                 | test         |
-| AC-4  | `ProductIdParamSchema` coerces `"5"` to `5` and rejects `"abc"`, `"0"`, `"-1"`, `"1.5"` and `""`.                                                                                       | test         |
-| AC-5  | `AddToWishlistSchema` accepts `{ productId: 1 }` and rejects extra keys, a missing id, a string id and a non-integer id.                                                                | test         |
-| AC-6  | `ApiErrorSchema` accepts an error with and without `details` and rejects an unknown `code`.                                                                                             | test         |
-| AC-7  | The real `apps/backend/src/data/products.json` parses with `ProductListSchema`, and product ids are unique.                                                                             | test         |
-| AC-8  | The existing scaffold tests still pass; backend and frontend use `StoreNameResponse` from shared.                                                                                       | test, review |
-| AC-9  | From a clean state (no `node_modules`, no `dist`, `pnpm install --frozen-lockfile`): `format:check`, `lint`, `typecheck`, `test`, `build` are green and `pnpm test` prints no warnings. | command      |
-| AC-10 | `pnpm dev` starts all packages; `GET http://localhost:3000/api/store-name` returns `{"name":"The Tech Library"}` and `http://localhost:5173` responds.                                  | command      |
-| AC-11 | `node apps/backend/dist/main` serves the same endpoint, and `apps/backend/dist` contains no spec files.                                                                                 | command      |
-| AC-12 | The CI workflow runs the same commands as the root scripts, with Node from `.nvmrc` and pnpm from `packageManager`.                                                                     | review       |
+| ID    | Criterion                                                                                                                                                                                                                                                                                                                           | Verified by  |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| AC-1  | `ProductTypeSchema` accepts the three types and rejects any other value, including different casing (`books`).                                                                                                                                                                                                                      | test         |
+| AC-2  | `ProductSchema` rejects a non-positive or non-integer id, an empty name, a negative price and an invalid image URL.                                                                                                                                                                                                                 | test         |
+| AC-3  | `ProductQuerySchema`: both fields optional; search is trimmed; whitespace-only search becomes `undefined`; search over 100 characters and an unknown type are rejected; an empty `type` (`?type=`) is treated as no filter; a search of 100 characters surrounded by spaces is accepted; 101 characters after trimming is rejected. | test         |
+| AC-4  | `ProductIdParamSchema` coerces `"5"` to `5` and rejects `"abc"`, `"0"`, `"-1"`, `"1.5"` and `""`.                                                                                                                                                                                                                                   | test         |
+| AC-5  | `AddToWishlistSchema` accepts `{ productId: 1 }` and rejects extra keys, a missing id, a string id and a non-integer id.                                                                                                                                                                                                            | test         |
+| AC-6  | `ApiErrorSchema` accepts an error with and without `details` and rejects an unknown `code`.                                                                                                                                                                                                                                         | test         |
+| AC-7  | The real `apps/backend/src/data/products.json` parses with `ProductListSchema`, and product ids are unique.                                                                                                                                                                                                                         | test         |
+| AC-8  | The existing scaffold tests still pass; backend and frontend use `StoreNameResponse` from shared.                                                                                                                                                                                                                                   | test, review |
+| AC-9  | From a clean state (no `node_modules`, no `dist`, `pnpm install --frozen-lockfile`): `format:check`, `lint`, `typecheck`, `test`, `build` are green and `pnpm test` prints no warnings.                                                                                                                                             | command      |
+| AC-10 | `pnpm dev` starts all packages; `GET http://localhost:3000/api/store-name` returns `{"name":"The Tech Library"}` and `http://localhost:5173` responds.                                                                                                                                                                              | command      |
+| AC-11 | `node apps/backend/dist/main` serves the same endpoint, and `apps/backend/dist` contains no spec files.                                                                                                                                                                                                                             | command      |
+| AC-12 | The CI workflow runs the same commands as the root scripts, with Node from `.nvmrc` and pnpm from `packageManager`.                                                                                                                                                                                                                 | review       |
 
 ## Out of scope
 
