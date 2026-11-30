@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { ProductCard } from '..';
 import { headphones, renderWithProviders } from '../../test-utils';
 
@@ -31,6 +31,21 @@ describe('ProductCard', () => {
       within(screen.getByRole('article')).getByRole('button', {
         name: 'Card action',
       }),
+    ).toBeInTheDocument();
+  });
+
+  it('AC-27: replaces an image that fails to load with a placeholder labelled with the product name', () => {
+    renderWithProviders(<ProductCard product={headphones} />);
+    const card = screen.getByRole('article');
+
+    fireEvent.error(within(card).getByRole('img', { name: headphones.name }));
+
+    const images = within(card).getAllByRole('img', { name: headphones.name });
+    expect(images).toHaveLength(1);
+    expect(images[0]).not.toHaveAttribute('src', headphones.image);
+    expect(card.querySelector(`[src="${headphones.image}"]`)).toBeNull();
+    expect(
+      within(card).getByRole('heading', { level: 2, name: headphones.name }),
     ).toBeInTheDocument();
   });
 });

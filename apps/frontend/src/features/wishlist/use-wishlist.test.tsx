@@ -5,6 +5,7 @@ import type { Product } from '@catalog/shared';
 import { useWishlist, useWishlistIds, useWishlistToggle } from './use-wishlist';
 import { addToWishlist, fetchWishlist, removeFromWishlist } from './api';
 import {
+  abortSignalIn,
   createDeferred,
   createTestQueryClient,
   createWrapper,
@@ -74,6 +75,35 @@ describe('useWishlist', () => {
       expect(result.current.wishlist.data).toEqual([headphones, goodParts]),
     );
     expect(cachedWishlist()).toEqual([headphones, goodParts]);
+  });
+
+  it("AC-22: passes React Query's abort signal to fetchWishlist", async () => {
+    vi.mocked(fetchWishlist).mockReturnValue(pending());
+    renderWishlistHooks();
+    await waitFor(() => expect(fetchWishlist).toHaveBeenCalled());
+
+    const signal = abortSignalIn(vi.mocked(fetchWishlist).mock.lastCall);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+
+    await act(() => queryClient.cancelQueries({ queryKey: WISHLIST_KEY }));
+
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('AC-22: a toggle aborts the wishlist request that is in flight', async () => {
+    vi.mocked(addToWishlist).mockReturnValue(pending());
+    const { result } = await renderWithWishlist([headphones]);
+    act(() => {
+      void queryClient.invalidateQueries({ queryKey: WISHLIST_KEY });
+    });
+    await waitFor(() => expect(fetchWishlist).toHaveBeenCalledTimes(2));
+    const signal = abortSignalIn(vi.mocked(fetchWishlist).mock.lastCall);
+    expect(signal?.aborted).toBe(false);
+
+    act(() => result.current.toggle(goodParts));
+
+    await waitFor(() => expect(signal?.aborted).toBe(true));
   });
 });
 
@@ -283,5 +313,92 @@ describe('useWishlistToggle: invalidation', () => {
     expect(result.current.ids).toEqual(
       new Set([headphones.id, goodParts.id, tShirt.id]),
     );
+  });
+});
+
+describe('useWishlistToggle: serialisation', () => {
+  it('AC-21: starts the second wishlist request only after the first settles', async () => {
+    const first = createDeferred<Product>();
+    vi.mocked(addToWishlist)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(tShirt);
+    const { result } = await renderWithWishlist([headphones]);
+
+    act(() => result.current.toggle(goodParts));
+    act(() => result.current.toggle(tShirt));
+    await waitFor(() => expect(addToWishlist).toHaveBeenCalledTimes(1));
+    await flushAsyncWork();
+
+    expect(addToWishlist).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(addToWishlist).mock.lastCall?.[0]).toBe(goodParts.id);
+    // Both optimistic updates are visible while the second request waits.
+    expect(result.current.ids).toEqual(
+      new Set([headphones.id, goodParts.id, tShirt.id]),
+    );
+
+    first.resolve(goodParts);
+
+    await waitFor(() => expect(addToWishlist).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(addToWishlist).mock.lastCall?.[0]).toBe(tShirt.id);
+    await waitForMutationsToSettle();
+    expect(result.current.ids).toEqual(
+      new Set([headphones.id, goodParts.id, tShirt.id]),
+    );
+  });
+
+  it('AC-21: sends the DELETE of a rapid add-then-remove only after the POST settles', async () => {
+    const add = createDeferred<Product>();
+    vi.mocked(addToWishlist).mockReturnValue(add.promise);
+    vi.mocked(removeFromWishlist).mockResolvedValue(undefined);
+    const { result } = await renderWithWishlist([headphones]);
+
+    act(() => result.current.toggle(goodParts));
+    await waitFor(() =>
+      expect(result.current.ids).toEqual(
+        new Set([headphones.id, goodParts.id]),
+      ),
+    );
+    act(() => result.current.toggle(goodParts));
+    await waitFor(() =>
+      expect(result.current.ids).toEqual(new Set([headphones.id])),
+    );
+    await flushAsyncWork();
+
+    expect(addToWishlist).toHaveBeenCalledTimes(1);
+    expect(removeFromWishlist).not.toHaveBeenCalled();
+
+    add.resolve(goodParts);
+
+    await waitFor(() => expect(removeFromWishlist).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(removeFromWishlist).mock.lastCall?.[0]).toBe(goodParts.id);
+    await waitForMutationsToSettle();
+    expect(result.current.ids).toEqual(new Set([headphones.id]));
+  });
+
+  it('AC-21: rolling back a failed toggle does not undo a different, successful toggle', async () => {
+    const failing = createDeferred<Product>();
+    vi.mocked(addToWishlist)
+      .mockReturnValueOnce(failing.promise)
+      .mockResolvedValueOnce(tShirt);
+    const { result } = await renderWithWishlist([headphones]);
+
+    act(() => result.current.toggle(goodParts));
+    act(() => result.current.toggle(tShirt));
+    await waitFor(() =>
+      expect(result.current.ids).toEqual(
+        new Set([headphones.id, goodParts.id, tShirt.id]),
+      ),
+    );
+
+    failing.reject(makeApiError(500, 'INTERNAL_ERROR'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(GENERIC);
+    await waitFor(() =>
+      expect(vi.mocked(addToWishlist).mock.lastCall?.[0]).toBe(tShirt.id),
+    );
+    await waitForMutationsToSettle();
+    // The final refetch stays in flight, so this is what the rollback left behind.
+    expect(result.current.ids).toEqual(new Set([headphones.id, tShirt.id]));
+    expect(cachedWishlist()).toHaveLength(2);
   });
 });

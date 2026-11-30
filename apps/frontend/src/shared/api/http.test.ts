@@ -209,3 +209,37 @@ describe('requestNoContent', () => {
     expect(error.code).toBe('NETWORK_ERROR');
   });
 });
+
+describe('abort signal', () => {
+  it('AC-22: request forwards the caller signal to fetch, so aborting it aborts the request', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ name: 'x' }));
+    const controller = new AbortController();
+
+    await request('/store-name', StoreNameResponseSchema, {
+      signal: controller.signal,
+    });
+
+    const { signal } = lastRequest(fetchMock);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    controller.abort();
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('AC-22: requestNoContent forwards the caller signal to fetch, so aborting it aborts the request', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    const controller = new AbortController();
+
+    await requestNoContent('/wishlist/1', {
+      method: 'DELETE',
+      signal: controller.signal,
+    });
+
+    const { signal, method } = lastRequest(fetchMock);
+    expect(method).toBe('DELETE');
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    controller.abort();
+    expect(signal?.aborted).toBe(true);
+  });
+});

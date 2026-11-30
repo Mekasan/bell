@@ -70,3 +70,32 @@ Virtualization, pagination, Playwright/axe e2e, i18n, dark mode.
 ## Amendments
 
 - Root `engines.node` becomes `>=22.22.0` because React Router 8 requires Node 22.22+; `.nvmrc` stays `22`.
+
+## Amendments from the audit
+
+Acceptance criteria added after the audit (`audit.md`). They extend AC-1 to AC-17; where an amendment changes an earlier criterion, the amendment wins.
+
+| #     | Criterion                                                                                                                                                                                                                                         | Verified by |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| AC-18 | Typing `clean code` with a pause longer than the debounce after `clean ` keeps exactly what the user typed in the field, spaces included; the URL and the request get the trimmed value.                                                          | test        |
+| AC-19 | The search field has `maxLength` equal to a shared `SEARCH_MAX_LENGTH` (100) exported from `@catalog/shared` and used by `ProductQuerySchema`; a URL search longer than 100 characters is clamped to its first 100 characters before the request. | test        |
+| AC-20 | An error thrown while rendering the layout shows the app fallback (`Something went wrong`, `Reload`) through the root route's `errorElement`.                                                                                                     | test        |
+| AC-21 | Wishlist mutations run one at a time (`scope: { id: 'wishlist' }`): the second request starts only after the first settles, and rolling back a failed toggle does not undo a different, successful toggle.                                        | test        |
+| AC-22 | `request` and `requestNoContent` forward an `AbortSignal` to `fetch`; queries pass React Query's signal.                                                                                                                                          | test        |
+| AC-23 | When the wishlist request fails, the nav link shows no count (accessible name `Wishlist`) and one error notification with the user message.                                                                                                       | test        |
+| AC-24 | The error fallback title is an `h1`; the loading region contains visually hidden text `Loading products`.                                                                                                                                         | test        |
+| AC-25 | After removing an item on the wishlist page, focus moves to the `Wishlist` heading.                                                                                                                                                               | test        |
+| AC-26 | `parseEnv` treats an empty `VITE_API_URL` as unset, strips a trailing slash, and throws naming the variable when it is missing in production mode.                                                                                                | test        |
+| AC-27 | Two notifications are shown one after another (the second appears after the first is dismissed); a product image that fails to load is replaced by a placeholder with role `img` and the product name as its label.                               | test        |
+
+### Non-behavioural fixes (implement phase, verified by review)
+
+- `ErrorBoundary` logs errors in `componentDidCatch` through one `reportError` function — the only allowed `console.error`.
+- `features/wishlist/index.ts` is the public entry point of the wishlist feature; catalog and layout import from it only.
+- Catalog uses the shared `ProductQuery` type instead of hand-written copies.
+- Upgrade `zod` to `^4.6.6` or later in every package (security advisory).
+- `referrerPolicy="no-referrer"` on product images.
+- `NETWORK_ERROR` keeps the original error as `cause`.
+- Theme spacing instead of the hard-coded `280px`.
+- Grid constants are exported through `ProductGrid/index.ts`.
+- The `shared/hooks/` folder is recorded in `decisions.md`.

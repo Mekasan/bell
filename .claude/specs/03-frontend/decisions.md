@@ -143,3 +143,36 @@ The plan leaves the following details open; the tests pin them. In each case the
 - **Skip link** is a plain MUI `Link` to `#main-content`, shifted off-screen until focused; `main` has `tabIndex={-1}` and no focus outline (it is only focused programmatically).
 - **Vendor chunk split** in `vite.config.ts` to remove the 500 kB build warning instead of raising `chunkSizeWarningLimit`.
 - **Shared dependency on features.** `CatalogPage` uses `WishlistProductGrid` from `features/wishlist`, so both pages share the toggle wiring instead of duplicating it.
+
+## Audit fixes: decisions
+
+- **Red heart for "in wishlist".**
+  - Context: the audit questioned the colour of the filled heart on the wishlist toggle.
+  - Options: a neutral or primary-coloured icon; a red filled heart.
+  - Choice: keep the red filled heart (outlined when not in the wishlist).
+  - Reason: it follows the common "favourite" convention users already recognise. State is not conveyed by colour alone: the icon shape changes and the button has `aria-pressed` and a label.
+- **Direct backend URL with CORS instead of a Vite proxy.**
+  - Context: the audit suggested a Vite dev proxy so the frontend calls a same-origin `/api`.
+  - Options: Vite `server.proxy` to the backend; call `VITE_API_URL` directly with the backend's CORS allowlist.
+  - Choice: keep the direct backend URL with CORS.
+  - Reason: development then exercises the same cross-origin path as a deployment where the frontend and API live on different origins, so a CORS misconfiguration shows up locally instead of only in production.
+
+## Audit fixes: test contract
+
+The audit amendments (AC-18 to AC-27) leave these details open; the tests pin them.
+
+- **Abort signal in the feature API (AC-22).** `fetchStoreName(signal?: AbortSignal)`, `fetchProducts(query, signal?: AbortSignal)` and `fetchWishlist(signal?: AbortSignal)` take the signal as an optional trailing positional argument and pass it to `request` as `init.signal`.
+  - Options: a positional `signal`; an options object `{ signal }`.
+  - Choice: positional. It is the simplest shape, and the mutation functions keep the id as their first argument.
+  - The API-level tests call the functions with `controller.signal` and assert that the signal `fetch` receives is aborted when the controller aborts. The test therefore allows passing the signal through as is or combining it, for example with `AbortSignal.any` and a timeout.
+  - The query-level tests (`useWishlist`, the catalog products query, the store-name query) keep the API module mocked. They take the first `AbortSignal` among the mock's arguments (`abortSignalIn` in test-utils) and assert that `queryClient.cancelQueries()` aborts it. Only React Query's own signal passes that check: a private `AbortController` would never be aborted.
+- **`request` / `requestNoContent` (AC-22)** must forward `init.signal`. A signal on every request, for example a timeout, is not required. `lastRequest()` now also reports `signal`, read from `init` or from a `Request` input.
+- **Production mode in `parseEnv` (AC-26)** is read from the raw env object that Vite provides. The tests pass `{ DEV: false, PROD: true, MODE: 'production' }` for production and `{ DEV: true, PROD: false, MODE: 'development' }` for development, so the implementation may check either `PROD === true` or `MODE === 'production'`. An empty `VITE_API_URL` in production also throws, because empty means unset. Only one trailing slash is tested.
+- **Root `errorElement` (AC-20)** is tested in its own file, `app/routes.layout-error.test.tsx`, with `vi.mock('./AppLayout')` replaced by a component that throws. The real `routes` are rendered, so only an `errorElement` / `ErrorBoundary` on the root route can show the fallback. React Router's default "Unexpected Application Error!" must not appear.
+- **Fallback title (AC-24)** is a heading with level 1 named `Something went wrong`. On a crashed routed page it is the only `h1`.
+- **Loading text (AC-24)** is a text node `Loading products` inside an element with `role="status"` and not inside `aria-hidden="true"`. The visually-hidden styling is not asserted.
+- **Wishlist failure (AC-23)** is tested on `/`. The nav link's accessible name is exactly `Wishlist`, and no badge text `0` appears in the nav. "One notification" is proven by dismissing the alert (its `Close` button) and checking that no second alert follows, because notifications are queued.
+- **Serialised mutations (AC-21)** are observed through the mocked API: the second `addToWishlist` / `removeFromWishlist` call happens only after the first promise settles. Both optimistic updates are still expected to show at once, so `onMutate` runs immediately; TanStack's `scope` queues only the `mutationFn`. Rollback is tested as "first add fails (500), second add succeeds", with the final refetch kept in flight. The cache must then hold the original items plus the successful one, so the rollback must restore only the item that failed, not the whole-list snapshot.
+- **Focus after removal (AC-25)** is asserted once the removal has succeeded and the list no longer shows the item, so moving focus either optimistically or on success passes. The heading needs `tabIndex={-1}` to be focusable.
+- **Image fallback (AC-27)**: after an `error` event on the image, the card has exactly one element with role `img` named after the product, and no element whose `src` is the failed URL. Whether the placeholder is an element with `role="img"` or an `<img>` with a different source is left open.
+- **`SEARCH_MAX_LENGTH` (AC-19)** is exported from `@catalog/shared` and equals 100, and `ProductQuerySchema` accepts exactly that length and rejects one more. The frontend asserts `maxlength` equal to `String(SEARCH_MAX_LENGTH)`. The URL clamp is tested with `'x'.repeat(100) + 'yz'`, and the expected request is `[{ search: 'x'.repeat(100) }]`. That is the only request, so the clamp has to happen before the first request.

@@ -34,6 +34,19 @@ describe('fetchWishlist', () => {
     expect(url.href).toBe('http://api.test/api/wishlist');
     expect(method).toBe('GET');
   });
+
+  it('AC-22: forwards the abort signal it receives to the request', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ items: [] }));
+    const controller = new AbortController();
+
+    await fetchWishlist(controller.signal);
+
+    const { signal } = lastRequest(fetchMock);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    controller.abort();
+    expect(signal?.aborted).toBe(true);
+  });
 });
 
 describe('addToWishlist', () => {

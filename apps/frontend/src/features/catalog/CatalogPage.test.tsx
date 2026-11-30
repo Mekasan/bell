@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Product } from '@catalog/shared';
+import { SEARCH_MAX_LENGTH, type Product } from '@catalog/shared';
 import { fetchStoreName } from '../../app/api';
 import { fetchProducts } from './api';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../wishlist/api';
 import { TestIds } from '../../shared/test-ids';
 import {
+  abortSignalIn,
   createDeferred,
   currentSearch,
   flushAsyncWork,
@@ -294,6 +295,85 @@ describe('CatalogPage', () => {
       ).toBeInTheDocument();
       expect(screen.queryByTestId(TestIds.loadingGrid)).not.toBeInTheDocument();
     });
+
+    it('AC-18: keeps a trailing space typed before a pause longer than the debounce', async () => {
+      const user = userEvent.setup();
+      const { router } = renderApp({ route: '/' });
+      await waitForProducts();
+
+      await user.type(searchBox(), 'clean ');
+      await waitFor(() =>
+        expect(currentSearch(router)).toEqual({ search: 'clean' }),
+      );
+      await flushAsyncWork();
+
+      expect(searchBox()).toHaveValue('clean ');
+
+      await user.type(searchBox(), 'code');
+
+      expect(searchBox()).toHaveValue('clean code');
+      await waitFor(() =>
+        expect(currentSearch(router)).toEqual({ search: 'clean code' }),
+      );
+      await waitFor(() =>
+        expect(lastProductRequest()).toEqual({ search: 'clean code' }),
+      );
+      expect(searchBox()).toHaveValue('clean code');
+      expect(productRequests()).toEqual([
+        {},
+        { search: 'clean' },
+        { search: 'clean code' },
+      ]);
+    });
+
+    it('AC-18: keeps leading spaces in the field while the URL and request get the trimmed value', async () => {
+      const user = userEvent.setup();
+      const { router } = renderApp({ route: '/' });
+      await waitForProducts();
+
+      await user.type(searchBox(), '  code');
+      await waitFor(() =>
+        expect(currentSearch(router)).toEqual({ search: 'code' }),
+      );
+      await waitFor(() =>
+        expect(lastProductRequest()).toEqual({ search: 'code' }),
+      );
+      await flushAsyncWork();
+
+      expect(searchBox()).toHaveValue('  code');
+    });
+
+    it('AC-19: limits the search field to SEARCH_MAX_LENGTH characters', async () => {
+      renderApp({ route: '/' });
+      await waitForProducts();
+
+      expect(searchBox()).toHaveAttribute(
+        'maxlength',
+        String(SEARCH_MAX_LENGTH),
+      );
+    });
+
+    it('AC-19: clamps a URL search longer than 100 characters to its first 100 before the request', async () => {
+      const first100 = 'x'.repeat(100);
+      renderApp({ route: `/?search=${first100}yz` });
+      await waitForProducts();
+
+      expect(productRequests()).toEqual([{ search: first100 }]);
+    });
+
+    it("AC-22: passes React Query's abort signal to fetchProducts", async () => {
+      vi.mocked(fetchProducts).mockReturnValue(pending());
+      const { queryClient } = renderApp({ route: '/' });
+      await waitFor(() => expect(fetchProducts).toHaveBeenCalled());
+
+      const signal = abortSignalIn(vi.mocked(fetchProducts).mock.lastCall);
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect(signal?.aborted).toBe(false);
+
+      await act(() => queryClient.cancelQueries());
+
+      expect(signal?.aborted).toBe(true);
+    });
   });
 
   describe('states', () => {
@@ -306,6 +386,17 @@ describe('CatalogPage', () => {
         await screen.findByTestId(TestIds.loadingGrid),
       ).toBeInTheDocument();
       expect(within(main()).queryAllByRole('article')).toHaveLength(0);
+    });
+
+    it('AC-24: the loading region contains the text "Loading products"', async () => {
+      vi.mocked(fetchProducts).mockReturnValue(pending());
+
+      renderApp({ route: '/' });
+
+      await screen.findByTestId(TestIds.loadingGrid);
+      const text = screen.getByText('Loading products');
+      expect(text.closest('[role="status"]')).not.toBeNull();
+      expect(text.closest('[aria-hidden="true"]')).toBeNull();
     });
 
     it('AC-7: shows the user message with "Try again" on error, and retrying refetches', async () => {

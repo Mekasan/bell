@@ -49,23 +49,41 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('Healthy content')).toBeInTheDocument();
   });
 
-  it('AC-15: replaces a throwing subtree with "Something went wrong" and a Reload button', () => {
+  it('AC-15, AC-24: replaces a throwing subtree with a "Something went wrong" h1 and a Reload button', () => {
     render(
       <ErrorBoundary>
         <Thrower />
       </ErrorBoundary>,
     );
 
-    expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Something went wrong' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
   });
 
-  it('AC-15: catches a render error inside a routed page instead of leaving a blank screen', async () => {
+  it('AC-15, AC-24: catches a render error inside a routed page instead of leaving a blank screen', async () => {
     vi.mocked(fetchProducts).mockResolvedValue([unrenderableProduct]);
 
     renderApp({ route: '/' });
 
-    expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Something went wrong',
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  });
+
+  it('AC-24: the fallback title of a crashed page is the only h1', async () => {
+    vi.mocked(fetchProducts).mockResolvedValue([unrenderableProduct]);
+
+    renderApp({ route: '/' });
+
+    await screen.findByRole('button', { name: 'Reload' });
+    const headings = screen.getAllByRole('heading', { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent('Something went wrong');
   });
 });

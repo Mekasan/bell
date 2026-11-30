@@ -166,4 +166,53 @@ describe('WishlistPage', () => {
     expect(fetchWishlist).toHaveBeenCalledTimes(2);
     expect(within(main()).queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('AC-25: moves focus to the "Wishlist" heading after removing an item', async () => {
+    const user = userEvent.setup();
+    vi.mocked(removeFromWishlist).mockResolvedValue(undefined);
+    vi.mocked(fetchWishlist)
+      .mockResolvedValueOnce([headphones, goodParts])
+      .mockResolvedValue([goodParts]);
+    renderApp({ route: '/wishlist' });
+
+    const removeButton = await screen.findByRole('button', {
+      name: `Remove ${headphones.name} from wishlist`,
+    });
+    await user.click(removeButton);
+
+    await waitFor(() =>
+      expect(
+        within(main()).queryByRole('heading', { name: headphones.name }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Wishlist' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('AC-25: moves focus to the "Wishlist" heading after removing the last item', async () => {
+    const user = userEvent.setup();
+    vi.mocked(removeFromWishlist).mockResolvedValue(undefined);
+    vi.mocked(fetchWishlist)
+      .mockResolvedValueOnce([headphones])
+      .mockResolvedValue([]);
+    renderApp({ route: '/wishlist' });
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: `Remove ${headphones.name} from wishlist`,
+      }),
+    );
+
+    expect(
+      await screen.findByText('Your wishlist is empty'),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Wishlist' }),
+      ).toHaveFocus(),
+    );
+  });
 });

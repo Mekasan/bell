@@ -138,3 +138,101 @@ The frontend calls the backend directly (`VITE_API_URL` default `http://localhos
 - `GET /api/wishlist` -> `{"items":[]}`.
 - Not verified in a browser (no browser tooling in this phase): the rendered UI against the real backend, and the images (backend CSP only applies to API responses).
 - Dev processes were killed afterwards; ports 3000 and 5173 are free, no `nest`/`vite`/`tsc --watch` process is left.
+
+## Audit fixes: tests
+
+### Files
+
+Changed test infrastructure:
+
+- `apps/frontend/src/shared/test-utils/fetch-stub.ts`: `RecordedRequest.signal`.
+- `apps/frontend/src/shared/test-utils/abort.ts` (new): `abortSignalIn`.
+- `apps/frontend/src/shared/test-utils/index.ts`: re-exports `abortSignalIn`.
+
+Created: `apps/frontend/src/app/routes.layout-error.test.tsx`.
+
+Changed: `packages/shared/src/catalog.test.ts`, plus these files under `apps/frontend/src/`:
+
+- `shared/api/http.test.ts`
+- `shared/config/env.test.ts`
+- `app/api.test.ts`
+- `app/AppLayout.test.tsx`
+- `app/ErrorBoundary.test.tsx`
+- `features/catalog/api.test.ts`
+- `features/catalog/CatalogPage.test.tsx`
+- `features/wishlist/api.test.ts`
+- `features/wishlist/use-wishlist.test.tsx`
+- `features/wishlist/WishlistPage.test.tsx`
+- `shared/notifications/notifications.test.tsx`
+- `shared/ui/ProductCard/ProductCard.test.tsx`
+
+No production code was touched.
+
+### AC → tests
+
+| AC    | Test file                                                                          | Tests                                                                                                                                                                                                                                                                                                                                                                 |
+| ----- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-18 | `features/catalog/CatalogPage.test.tsx`                                            | `AC-18: keeps a trailing space typed before a pause longer than the debounce`; `AC-18: keeps leading spaces in the field while the URL and request get the trimmed value`                                                                                                                                                                                             |
+| AC-19 | `packages/shared/src/catalog.test.ts`                                              | `AC-19: is 100`; `AC-19: is the limit ProductQuerySchema enforces on search`                                                                                                                                                                                                                                                                                          |
+| AC-19 | `features/catalog/CatalogPage.test.tsx`                                            | `AC-19: limits the search field to SEARCH_MAX_LENGTH characters`; `AC-19: clamps a URL search longer than 100 characters to its first 100 before the request`                                                                                                                                                                                                         |
+| AC-20 | `app/routes.layout-error.test.tsx`                                                 | `AC-20: shows the app fallback when the layout throws while rendering`; `AC-20: shows the app fallback for a layout error on any route`                                                                                                                                                                                                                               |
+| AC-21 | `features/wishlist/use-wishlist.test.tsx`                                          | `AC-21: starts the second wishlist request only after the first settles`; `AC-21: sends the DELETE of a rapid add-then-remove only after the POST settles`; `AC-21: rolling back a failed toggle does not undo a different, successful toggle`                                                                                                                        |
+| AC-22 | `shared/api/http.test.ts`                                                          | `AC-22: request forwards the caller signal to fetch, …`; `AC-22: requestNoContent forwards the caller signal to fetch, …`                                                                                                                                                                                                                                             |
+| AC-22 | `app/api.test.ts`, `features/catalog/api.test.ts`, `features/wishlist/api.test.ts` | `AC-22: forwards the abort signal it receives to the request` (one per file)                                                                                                                                                                                                                                                                                          |
+| AC-22 | `features/wishlist/use-wishlist.test.tsx`                                          | `AC-22: passes React Query's abort signal to fetchWishlist`; `AC-22: a toggle aborts the wishlist request that is in flight`                                                                                                                                                                                                                                          |
+| AC-22 | `features/catalog/CatalogPage.test.tsx`                                            | `AC-22: passes React Query's abort signal to fetchProducts`                                                                                                                                                                                                                                                                                                           |
+| AC-22 | `app/AppLayout.test.tsx`                                                           | `AC-22: passes React Query's abort signal to fetchStoreName`                                                                                                                                                                                                                                                                                                          |
+| AC-23 | `app/AppLayout.test.tsx`                                                           | `AC-23: shows the wishlist link without a count when the wishlist request fails`; `AC-23: shows exactly one error notification with the user message when the wishlist request fails`                                                                                                                                                                                 |
+| AC-24 | `app/ErrorBoundary.test.tsx`                                                       | `AC-15, AC-24: replaces a throwing subtree with a "Something went wrong" h1 and a Reload button` (changed); `AC-15, AC-24: catches a render error inside a routed page …` (changed); `AC-24: the fallback title of a crashed page is the only h1`                                                                                                                     |
+| AC-24 | `features/catalog/CatalogPage.test.tsx`                                            | `AC-24: the loading region contains the text "Loading products"`                                                                                                                                                                                                                                                                                                      |
+| AC-25 | `features/wishlist/WishlistPage.test.tsx`                                          | `AC-25: moves focus to the "Wishlist" heading after removing an item`; `AC-25: moves focus to the "Wishlist" heading after removing the last item`                                                                                                                                                                                                                    |
+| AC-26 | `shared/config/env.test.ts`                                                        | `AC-26: treats an empty VITE_API_URL as unset …`; `AC-26: strips a trailing slash …`; `AC-26: still uses the default when VITE_API_URL is missing outside production`; `AC-26: throws naming VITE_API_URL when it is missing in production mode`; `AC-26: throws … when it is empty in production mode`; `AC-26: accepts an explicit VITE_API_URL in production mode` |
+| AC-27 | `shared/notifications/notifications.test.tsx`                                      | `AC-27: shows two notifications one after another, the second after the first is dismissed`                                                                                                                                                                                                                                                                           |
+| AC-27 | `shared/ui/ProductCard/ProductCard.test.tsx`                                       | `AC-27: replaces an image that fails to load with a placeholder labelled with the product name`                                                                                                                                                                                                                                                                       |
+
+### Failure reasons against the current implementation
+
+Frontend: 27 failed, 121 passed (148). Shared: 2 failed, 148 passed. Every failure comes from behaviour that does not exist yet:
+
+- **AC-18 (both tests).** The field value is `clean` / `code` instead of `clean ` / `  code`: the draft is reset to the trimmed URL value.
+- **AC-19, maxlength.** `maxlength` is missing. `SEARCH_MAX_LENGTH` is not exported yet, so the expected value reads `"undefined"`.
+- **AC-19, clamp.** The request carries all 102 characters.
+- **AC-19, shared.** `SEARCH_MAX_LENGTH` is `undefined`.
+- **AC-20 (both tests).** React Router's "Unexpected Application Error!" is shown; the root route has no `errorElement`.
+- **AC-21, ordering.** `addToWishlist` is called twice before the first request settles.
+- **AC-21, add then remove.** `removeFromWishlist` is called while the POST is pending.
+- **AC-21, rollback.** The ids are `{1}` instead of `{1, 3}`: the whole-list snapshot rollback wipes the successful toggle.
+- **AC-22, feature API functions (3 tests).** `fetch` receives no signal (`undefined`): the functions ignore the extra argument.
+- **AC-22, query level (4 tests).** The mocked API functions receive no `AbortSignal`, because the query functions do not pass React Query's signal. This includes "a toggle aborts the wishlist request that is in flight".
+- **AC-23.** There is no link named exactly `Wishlist` (it is `Wishlist, 0 items`), and no alert appears.
+- **AC-24.** The fallback title is an `h2`, and the text `Loading products` exists only as an `aria-label`.
+- **AC-25.** Focus is not on the `h1`, because the focused toggle was unmounted.
+- **AC-26.** An empty value throws "Invalid URL", the trailing slash is kept, and there is no throw in production mode.
+
+Tests that already pass, and why:
+
+- **AC-26, `still uses the default … outside production` and `accepts an explicit VITE_API_URL in production mode`.** Positive controls; the current default and URL validation already satisfy them.
+- **AC-26, `throws … when it is empty in production mode`.** Passes only by coincidence: today an empty string throws as "Invalid URL". It keeps its value once empty means unset.
+- **AC-27 (both tests).** `NotificationsProvider` already queues FIFO and shows the next item after the exit transition, and `ProductCard` already swaps to a `role="img"` placeholder `onError`. The audit only noted that these tests were missing.
+- **AC-22, `request` / `requestNoContent` forward the caller signal (2 tests in `http.test.ts`).** `http.ts` already passes `init` to `fetch` unchanged. They guard against a regression when the implementation adds its own signal handling.
+
+### Deviations
+
+- The query-level AC-22 tests are key-agnostic (`queryClient.cancelQueries()` with no filter) because the store-name query key is not part of the contract.
+- The AC-20 test mocks `./AppLayout` in its own file, because `vi.mock` is hoisted per file.
+
+### Check results (tests phase)
+
+- `pnpm format:check`: green.
+- `pnpm lint`: green (exit 0).
+- `pnpm typecheck`: shared fails with TS2305 (`SEARCH_MAX_LENGTH` not exported) in `catalog.test.ts`; the frontend has three TS2554 errors and one TS2305 error, all listed under "Expected type errors" below. The backend is green. All of these errors come from contract details that do not exist yet.
+
+### Expected type errors
+
+- `apps/frontend/src/app/api.test.ts`: TS2554, `fetchStoreName(signal)` — 0 arguments expected.
+- `apps/frontend/src/features/catalog/api.test.ts`: TS2554, `fetchProducts(query, signal)` — 1 argument expected.
+- `apps/frontend/src/features/wishlist/api.test.ts`: TS2554, `fetchWishlist(signal)` — 0 arguments expected.
+- `apps/frontend/src/features/catalog/CatalogPage.test.tsx`: TS2305, `SEARCH_MAX_LENGTH` is not exported from `@catalog/shared`.
+- `packages/shared/src/catalog.test.ts`: TS2305, `SEARCH_MAX_LENGTH` is not exported from `./index`.
+
+The frontend resolves `@catalog/shared` from `dist`, so the shared package must be rebuilt after adding the constant.

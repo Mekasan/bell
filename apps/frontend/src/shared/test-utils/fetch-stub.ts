@@ -21,6 +21,8 @@ export interface RecordedRequest {
   method: string;
   headers: Headers;
   body: unknown;
+  /** The abort signal passed to fetch (in `init` or on a `Request` input). */
+  signal: AbortSignal | undefined;
 }
 
 /** The last request made through the mock, normalised (string, URL or Request input). */
@@ -35,5 +37,7 @@ export function lastRequest(fetchMock: FetchMock): RecordedRequest {
   const headers = new Headers(init?.headers);
   const rawBody = init?.body;
   const body = typeof rawBody === 'string' ? JSON.parse(rawBody) : rawBody;
-  return { url, method, headers, body };
+  const signal =
+    init?.signal ?? (input instanceof Request ? input.signal : undefined);
+  return { url, method, headers, body, signal: signal ?? undefined };
 }

@@ -64,4 +64,17 @@ describe('fetchProducts', () => {
       code: 'INVALID_RESPONSE',
     });
   });
+
+  it('AC-22: forwards the abort signal it receives to the request', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ items: [] }));
+    const controller = new AbortController();
+
+    await fetchProducts({ type: 'Books' }, controller.signal);
+
+    const { signal } = lastRequest(fetchMock);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    controller.abort();
+    expect(signal?.aborted).toBe(true);
+  });
 });

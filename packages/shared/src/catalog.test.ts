@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SEARCH_MAX_LENGTH,
   ProductQuerySchema,
   ProductsResponseSchema,
   type Product,
@@ -99,6 +100,24 @@ describe('ProductQuerySchema', () => {
     expect(issuePaths({ search: `  ${'a'.repeat(101)}  ` })).toEqual([
       ['search'],
     ]);
+  });
+});
+
+describe('SEARCH_MAX_LENGTH', () => {
+  it('AC-19: is 100', () => {
+    expect(SEARCH_MAX_LENGTH).toBe(100);
+  });
+
+  it('AC-19: is the limit ProductQuerySchema enforces on search', () => {
+    expect(
+      ProductQuerySchema.parse({ search: 'a'.repeat(SEARCH_MAX_LENGTH) })
+        .search,
+    ).toHaveLength(SEARCH_MAX_LENGTH);
+    expect(
+      ProductQuerySchema.safeParse({
+        search: 'a'.repeat(SEARCH_MAX_LENGTH + 1),
+      }).success,
+    ).toBe(false);
   });
 });
 

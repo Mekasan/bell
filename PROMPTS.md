@@ -472,3 +472,29 @@ Phase: audit step 03-frontend.
 
 Do not change any other file and do not commit. Then report the merged findings table and the verdict, and stop.
 ```
+
+### Step 03 — Audit fixes: spec and tests
+
+```text
+Phase: audit fixes for step 03-frontend — spec amendment and tests.
+
+1. Log this prompt: append to PROMPTS.md a section `### Step 03 — Audit fixes: spec and tests` containing this prompt verbatim in a fenced text block (use a fence longer than any backtick run inside).
+2. Add to .claude/specs/03-frontend/plan.md, section `## Amendments from the audit`, these acceptance criteria:
+   - AC-18: Typing `clean code` with a pause longer than the debounce after `clean ` keeps exactly what the user typed in the field, spaces included; the URL and the request get the trimmed value.
+   - AC-19: The search field has `maxLength` equal to a shared `SEARCH_MAX_LENGTH` (100) exported from `@catalog/shared` and used by `ProductQuerySchema`; a URL search longer than 100 characters is clamped to its first 100 characters before the request.
+   - AC-20: An error thrown while rendering the layout shows the app fallback (`Something went wrong`, `Reload`) through the root route's `errorElement`.
+   - AC-21: Wishlist mutations run one at a time (`scope: { id: 'wishlist' }`): the second request starts only after the first settles, and rolling back a failed toggle does not undo a different, successful toggle.
+   - AC-22: `request` and `requestNoContent` forward an `AbortSignal` to `fetch`; queries pass React Query's signal.
+   - AC-23: When the wishlist request fails, the nav link shows no count (accessible name `Wishlist`) and one error notification with the user message.
+   - AC-24: The error fallback title is an `h1`; the loading region contains visually hidden text `Loading products`.
+   - AC-25: After removing an item on the wishlist page, focus moves to the `Wishlist` heading.
+   - AC-26: `parseEnv` treats an empty `VITE_API_URL` as unset, strips a trailing slash, and throws naming the variable when it is missing in production mode.
+   - AC-27: Two notifications are shown one after another (the second appears after the first is dismissed); a product image that fails to load is replaced by a placeholder with role `img` and the product name as its label.
+   Also list the non-behavioural fixes for the implement phase: ErrorBoundary logs errors in `componentDidCatch` via one `reportError` function (the only allowed `console.error`); `features/wishlist/index.ts` as the public entry point used by catalog and layout; catalog uses the shared `ProductQuery` type instead of hand-written copies; upgrade `zod` to `^4.6.6` or later in every package (security advisory); `referrerPolicy="no-referrer"` on product images; keep the original error as `cause` in `NETWORK_ERROR`; theme spacing instead of `280px`; export grid constants through `ProductGrid/index.ts`; record the `shared/hooks/` folder in decisions.md.
+   Record decisions: the red heart follows the common "favourite" convention; the direct backend URL with CORS is kept instead of a Vite proxy so CORS is exercised in development too.
+3. Add to .claude/specs/03-frontend/debt.md: Content-Security-Policy for the frontend (needs a policy compatible with MUI inline styles); dev-only advisories in vite, vitest and happy-dom; subagents do not get project MCP servers — add `mcpServers` to the implementer frontmatter; the UI is checked in a browser by the author before the demo. In step 01 debt.md, mark as resolved the items this step closed (App.tsx `res.ok` and validation, `z.input` typing, the `as unknown as` cast).
+4. Delegate to the test-writer subagent: add tests for AC-18 to AC-27, updating existing tests where an amendment changes them (this phase is explicitly reopened). Confirm each new or changed test fails against the current implementation for the right reason.
+5. Relay its report.
+
+Do not commit. Finish with the exact git commands to commit, using explicit paths. Then stop.
+```

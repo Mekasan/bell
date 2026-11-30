@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fetchStoreName } from './api';
 import { fetchProducts } from '../features/catalog/api';
 import { fetchWishlist } from '../features/wishlist/api';
 import {
+  abortSignalIn,
+  flushAsyncWork,
   goodParts,
   headphones,
   makeApiError,
+  pending,
   products,
   renderApp,
 } from '../shared/test-utils';
@@ -122,5 +125,61 @@ describe('AppLayout', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Wishlist' }),
     ).toBeInTheDocument();
+  });
+
+  it('AC-23: shows the wishlist link without a count when the wishlist request fails', async () => {
+    vi.mocked(fetchWishlist).mockRejectedValue(
+      makeApiError(0, 'NETWORK_ERROR'),
+    );
+
+    renderApp({ route: '/' });
+
+    const nav = screen.getByRole('navigation');
+    expect(
+      await within(nav).findByRole('link', { name: 'Wishlist' }),
+    ).toHaveAttribute('href', '/wishlist');
+    expect(
+      within(nav).queryByRole('link', { name: /^Wishlist, \d+ items?$/ }),
+    ).not.toBeInTheDocument();
+    expect(within(nav).queryByText('0')).not.toBeInTheDocument();
+  });
+
+  it('AC-23: shows exactly one error notification with the user message when the wishlist request fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchWishlist).mockRejectedValue(
+      makeApiError(0, 'NETWORK_ERROR'),
+    );
+
+    renderApp({ route: '/' });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      "Can't reach the server. Check your connection and try again.",
+    );
+    expect(
+      screen.queryByText('Raw server message that must never reach the user'),
+    ).not.toBeInTheDocument();
+
+    // Notifications are queued: a duplicate would only appear after dismissing this one.
+    await user.click(within(alert).getByRole('button', { name: 'Close' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
+    );
+    await flushAsyncWork();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it("AC-22: passes React Query's abort signal to fetchStoreName", async () => {
+    vi.mocked(fetchStoreName).mockReturnValue(pending());
+    const { queryClient } = renderApp({ route: '/' });
+    await waitFor(() => expect(fetchStoreName).toHaveBeenCalled());
+
+    const signal = abortSignalIn(vi.mocked(fetchStoreName).mock.lastCall);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+
+    await act(() => queryClient.cancelQueries());
+
+    expect(signal?.aborted).toBe(true);
   });
 });

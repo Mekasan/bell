@@ -39,4 +39,17 @@ describe('fetchStoreName', () => {
       code: 'INVALID_RESPONSE',
     });
   });
+
+  it('AC-22: forwards the abort signal it receives to the request', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ name: 'The Tech Library' }));
+    const controller = new AbortController();
+
+    await fetchStoreName(controller.signal);
+
+    const { signal } = lastRequest(fetchMock);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    controller.abort();
+    expect(signal?.aborted).toBe(true);
+  });
 });
